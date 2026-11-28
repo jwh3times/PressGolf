@@ -77,7 +77,7 @@ jobs:
           maestro_bin="$(find "$install_dir" -type f -path '*/bin/maestro' -print -quit)"
           test -n "$maestro_bin"
           chmod +x "$maestro_bin"
-          echo "$(dirname "$maestro_bin")" >> "$GITHUB_PATH"
+          dirname "$maestro_bin" >> "$GITHUB_PATH"
 
       - name: Boot Android and run the journey flows at both text sizes
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -148,7 +148,7 @@ jobs:
           maestro_bin="$(find "$install_dir" -type f -path '*/bin/maestro' -print -quit)"
           test -n "$maestro_bin"
           chmod +x "$maestro_bin"
-          echo "$(dirname "$maestro_bin")" >> "$GITHUB_PATH"
+          dirname "$maestro_bin" >> "$GITHUB_PATH"
 
       - name: Boot iOS and run the journey flows at both text sizes
         run: |
