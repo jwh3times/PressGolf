@@ -28,6 +28,11 @@ and what has gone wrong.
 - **"The base branch policy prohibits the merge" on a clean, green PR** comes from the ruleset's extra
   approval for unattributed changes. Don't retry or reach for `--admin`: hand the merge to the
   maintainer, who merges it in the web interface.
+- **"Sync against a local Supabase stack" red at its "Start a local Supabase stack" step**, with
+  `failed to start docker container "supabase_db_PressGolf"` ending `failed to bind host port
+  0.0.0.0:54322/tcp: address already in use`, is the hosted runner, not the code (seen once, on #418,
+  2026-11-28). Re-run the failed jobs once (`gh run rerun <id> --failed`). A second failure, or
+  another error in that step, is not this red.
 - **After a merge touching `supabase/migrations/`,** CI's "Apply migrations to Supabase" job updates
   production; check that it succeeded. No manual `db:push` is needed.
 
