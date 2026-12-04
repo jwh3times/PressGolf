@@ -15,8 +15,8 @@
 //
 // The version is pinned because every merge to main deploys this function. It moves
 // with the app's: scripts/edge-function-pins.test.mjs fails when they differ.
-import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { corsHeaders } from 'npm:@supabase/supabase-js@2.119.2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2.120.0/cors';
 import { checkRequest, DAILY_SCANS, draftFrom, MAX_IMAGE_BASE64, MAX_IMAGES, type TeesDraft } from './card.ts';
 import { claudeReader, fakeReader, NoReading, ReaderDown, type CardReader } from './model.ts';
 
