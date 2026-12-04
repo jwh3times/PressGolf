@@ -21,9 +21,11 @@
   "Current validation" figures, "Known limits". **When:** a user-visible feature lands or a
   limitation is resolved or added (`src/app/`, `src/domain/`, `src/sync/`); a quick-start command
   changes; a guide is added; validation figures are refreshed (date them).
-- `docs/development.md` — prerequisites, running the app, dependencies, environment variables,
-  Supabase setup, migrations, sync integration tests, EAS build profiles, the Android Maps key,
-  Android permissions, App Store and Play submission, MCP servers, troubleshooting. **When:**
+- `docs/development.md` — prerequisites, running the app, local ports, dependencies, environment
+  variables, Supabase setup, migrations, sync integration tests, EAS build profiles, the Android
+  Maps key, Android permissions, App Store and Play submission, MCP servers, troubleshooting.
+  **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
+  `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
   `.mcp.json`, `.codex/config.toml` or the `permissions.ask` or `permissions.allow` list in
   `.claude/settings.json` changes (§ MCP servers); `package.json`
   scripts or the Expo SDK change; `app.json`'s `android.blockedPermissions` or a plugin's
