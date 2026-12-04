@@ -10,7 +10,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ## [Unreleased]
 
-No unreleased changes.
+### Changed
+
+- The account-deletion and scorecard-reading services now run supabase-js 2.120.0, the version the
+  app moved to (#429).
 
 ## [1.6.0] - 2026-11-28
 
