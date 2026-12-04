@@ -104,9 +104,10 @@ no ready issue exists. `/ask-matt` maps the flow itself.
   `/dependabot` read a red check with `/ci-triage`, which never re-runs anything.
   `/records-audit` checks the board, the trackers, the follow-up wiki and the changelog against
   each other; run it weekly, and `/what-next` says when it is due.
-- **`/handoff` is the shared skill.** It parks the session for another machine or harness, closes it
-  out with `/end-session`, and `/lets-go` resumes it. It does not write the portable file `/ask-matt`
-  describes, so a `/prototype` detour stays in the session or uses a branch.
+- **`/handoff` is the shared skill.** It parks the session for the next one, on either machine or
+  harness, closes it out with `/end-session`, and `/lets-go` resumes it. It does not write the
+  portable file `/ask-matt` describes, so a `/prototype` detour stays in the session or uses a
+  branch.
 - **A wizard is not the record.** A step only a human can take follows the `## Procedure` in
   `.agents/skills/open-pr/settings/human-follow-up.md`, whose instructions stand without the script.
 - **Research goes where it is safe to keep.** `/research` findings that would expose private material
@@ -143,8 +144,8 @@ CI runs `scripts/check-docs.mjs`: local doc links and anchors must resolve, and 
 <!-- shared:shared-skills -->
 
 `end-session`, `handoff`, `lets-go`, `open-pr`, `land`, `dependabot`, `docs-updater`, `what-next`,
-`test-prover`, `ci-triage` and `records-audit` install from `jwh3times/skills`, and are never
-edited here: reinstalling overwrites a local edit.
+`test-prover`, `ci-triage`, `records-audit` and `tldr` install from `jwh3times/skills`, and are
+never edited here: reinstalling overwrites a local edit.
 A fix goes upstream, and what they need to know about this repository goes in the settings files
 under `docs/agents/`, which each skill proposes on first run.
 
@@ -158,7 +159,7 @@ Re-running the install is the update; never run `npx skills update`, which leave
 linked to its source instead of copied:
 
 ```bash
-npx skills add jwh3times/skills -s end-session -s handoff -s lets-go -s open-pr -s land -s dependabot -s docs-updater -s what-next -s test-prover -s ci-triage -s records-audit -a codex --copy -y
+npx skills add jwh3times/skills -s end-session -s handoff -s lets-go -s open-pr -s land -s dependabot -s docs-updater -s what-next -s test-prover -s ci-triage -s records-audit -s tldr -a codex --copy -y
 npx skills add mattpocock/skills#d1478fcb140db0b93c0c8df17bcfd311844749d0 \
   -s ask-matt -s code-review -s codebase-design -s diagnosing-bugs -s domain-modeling -s grill-me \
   -s grill-with-docs -s grilling -s implement -s improve-codebase-architecture -s prototype \
@@ -199,9 +200,10 @@ Single-context layout — `CONTEXT.md` and `docs/adr/` at the repository root, c
 
 `/handoff` writes a handoff document to the shared `Handoffs` folder, marks it active in that
 folder's `handoff_map.json` (through `node .agents/skills/handoff/handoff-map.mjs`, never by hand)
-and runs `/end-session`; `/lets-go` on the other machine resumes from it. How the folder reaches a
-machine belongs to the machine, not the repository: `~/.config/handoffs/config` sets
-`HANDOFFS_TRANSPORT` (`folder` for a synced folder, `proton-cli` for a local mirror moved by the
-`proton-drive` CLI), `HANDOFFS_DIR` and `HANDOFFS_REMOTE`, and an exported `HANDOFFS_DIR` still
-overrides the file. `/handoff` and `/lets-go` propose it on their first run on a machine; see
-`.agents/skills/handoff/machine-config.md`.
+and runs `/end-session`; `/lets-go` in the next session, on either machine, resumes from it. How
+the folder reaches a machine belongs to the machine, not the repository: `~/.config/handoffs/config`
+sets `HANDOFFS_TRANSPORT` (`folder` for a synced folder, `proton-cli` for a local mirror moved by
+the `proton-drive` CLI), `HANDOFFS_DIR`, `HANDOFFS_REMOTE` and `HANDOFFS_MACHINE` (the machine
+label a handoff records as "Written on"), and an exported variable of the same name still
+overrides the file. `/handoff` and `/lets-go` propose the config on their first run on a machine,
+and `/handoff` asks for the label; see `.agents/skills/handoff/machine-config.md`.
