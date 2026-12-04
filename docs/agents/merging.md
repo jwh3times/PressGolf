@@ -51,7 +51,11 @@ and what has gone wrong.
 ## Dependency pull requests
 
 - **Merge a batch one at a time.** Each merge puts the rest behind: update one, wait for its CI
-  (about ten minutes), merge, then the next.
+  (about ten minutes), merge, then the next. Dependabot may rebase a waiting PR itself after a merge,
+  so `land`'s check wait returns `head-moved` (#425, twice in about ten minutes, 2026-12-03).
+  Confirm the new head is Dependabot's own single commit with the same diff
+  (`gh api repos/jwh3times/PressGolf/pulls/<n>/commits` and `.../files`) before waiting on its
+  checks again. A PR it doesn't rebase (#424) is caught up with `gh pr update-branch <n>`.
 - **A red Dependabot PR can be stale.** After an update, Dependabot may pull a newer patch that clears
   the failure (oxlint 1.92.0 dropped a false positive). Read the rebased run before writing a fix.
 - **A `@playwright/test` bump also moves `ci.yml`'s container image and version-check pin**
