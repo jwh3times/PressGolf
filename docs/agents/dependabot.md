@@ -5,7 +5,7 @@ and in the scheduled review. These facts apply to this repository only.
 
 ## Stack
 
-An Expo SDK 58 React Native app (`expo` ~58.0.26, `"main": "expo-router/entry"`, react-native
+An Expo SDK 58 React Native app (`expo` ~58.1.1, `"main": "expo-router/entry"`, react-native
 0.88.1, react 19.3.0, react-native-reanimated 4.7.1 with react-native-worklets 0.13.0, and
 react-native-web for the web export), installed with npm from the root `package-lock.json`.
 AsyncStorage is the authoritative local store, and `src/sync/` syncs it to Supabase snapshot tables
@@ -63,6 +63,8 @@ review covers a grouped PR:
   to 58.0.28 with `expo` left on 57. Investigate it on any bump.
 - **`@playwright/test`, any bump.** It is pinned exactly, and CI's UI job is red until `ci.yml`
   moves with it (Playbook; #169, #343).
+- **`@supabase/supabase-js`, any bump.** The Edge Functions pin it too, and `npm run test:scripts`
+  is red until their imports move with it (Playbook; #363, #429).
 - **`@axe-core/playwright`, a minor.** axe-core 4.14 enforced a new rule
   (`label-content-name-mismatch`) and failed the UI job on controls the app already had (#169).
 
@@ -85,8 +87,11 @@ review covers a grouped PR:
   which import `npm:@supabase/supabase-js@<version>`: more pins of supabase-js that Dependabot does
   not update (`.github/dependabot.yml` covers only the root npm manifest and the workflows).
   `scripts/edge-function-pins.test.mjs` fails the `test:scripts` step until every one matches the
-  version `package-lock.json` resolves, so every supabase-js bump, a patch included, needs the pins
-  moved on its branch (#363). `supabase/functions/read-scorecard/model.ts` pins
+  version `package-lock.json` resolves, so every supabase-js bump, a patch or minor included, needs
+  the pins moved on its branch (#363, #429). Moving them changes `supabase/functions`, a `--source`
+  of the changelog step, so the same commit adds an entry under `## [Unreleased]` in `CHANGELOG.md`
+  (the cut-on-line scheme, `docs/agents/releases.md`; this repository has no `changelog.d/`
+  fragments). `supabase/functions/read-scorecard/model.ts` pins
   `npm:@anthropic-ai/sdk@<version>`, which nothing checks or moves: no Dependabot PR touches it, and
   it moves by hand (#384).
 - The `uses:` comments and `with:` inputs in `ci.yml`, `native-e2e.yml` and `prepare-release.yml`.
@@ -108,7 +113,7 @@ review covers a grouped PR:
 - **A lone expo-router major cannot be repaired by rebasing.** The router moves a major while
   `expo` stays, and `npm ci` fails with `ERESOLVE` (`docs/agents/merging.md`; #197, closed for the
   next SDK upgrade). NEEDS EFFORT: it cannot be taken until that upgrade.
-- **jest-expo 58 is a Jest 30 preset.** The lockfile's `jest-expo` 58.0.15 depends on babel-jest,
+- **jest-expo 58 is a Jest 30 preset.** The lockfile's `jest-expo` 58.0.16 depends on babel-jest,
   jest-environment-jsdom, jest-snapshot and `@jest/globals` at `^30.0.0`. A jest major is NEEDS
   EFFORT until the jest-expo of a later SDK needs it; cite jest-expo's ranges from
   `package-lock.json`.
@@ -124,11 +129,13 @@ review covers a grouped PR:
 - **The `postgres:16` service in the database job is a throwaway CI database**, and
   `.github/dependabot.yml` has no docker ecosystem, so a Postgres data-directory hazard does not
   apply here. Production is the hosted Supabase project, migrated by the `migrate` job.
-- **The changelog and patch-coverage steps say nothing about the dependency.** The changelog step
-  requires an `Unreleased` entry only for a change under `src`, `site`, `supabase/migrations` or
-  `supabase/functions` (its `--source` paths in `ci.yml`), and a Dependabot PR changes only
-  `package.json`, `package-lock.json` or the workflows. Patch coverage then finds no new source
-  lines and passes.
+- **The changelog and patch-coverage steps say nothing about the dependency, except a supabase-js
+  bump's.** The changelog step requires an `Unreleased` entry only for a change under `src`,
+  `site`, `supabase/migrations` or `supabase/functions` (its `--source` paths in `ci.yml`), and
+  Dependabot's own commit changes only `package.json`, `package-lock.json` or the workflows. A
+  supabase-js bump's pin fix changes `supabase/functions`, so that fix also adds an entry under
+  `## [Unreleased]` in `CHANGELOG.md`, never a `changelog.d/` fragment (#429). Patch coverage
+  measures `src/` only (`collectCoverageFrom`), so it finds no new source lines and passes.
 - **`native-e2e.yml`'s iOS job runs on `macos-latest`**; every other job runs on `ubuntu-latest`.
 
 ## Playbook
@@ -160,12 +167,15 @@ review covers a grouped PR:
   flag or rule change against `tsconfig.json` or `.oxlintrc.json`. A red oxlint run on a Dependabot
   PR can be stale: Dependabot may pull a newer patch that clears it, as oxlint 1.92.0 dropped a
   false positive, so read the rebased run first (`docs/agents/merging.md`).
-- **@supabase/supabase-js major:** read the migration guide, check `src/sync/` (the client and the
-  sync calls), and run `npm run test:coverage`; the integration tests run in CI's sync job. The
-  Edge Functions' own `npm:@supabase/supabase-js@<version>` pins do not move with it, and
-  `npm run test:scripts` stays red until they do: move both imports in each of
+- **@supabase/supabase-js, any bump:** the Edge Functions' own
+  `npm:@supabase/supabase-js@<version>` pins do not move with it, and `npm run test:scripts` stays
+  red until they do. The fix, one commit on the Dependabot branch: move both imports in each of
   `supabase/functions/delete-account/index.ts` and `supabase/functions/read-scorecard/index.ts` to
-  the lockfile's version, as for any supabase-js bump.
+  the lockfile's version, and add a `### Changed` entry under `## [Unreleased]` in `CHANGELOG.md`
+  naming the new version (the changelog step reads `supabase/functions`; Grounding facts). A patch
+  or minor needs it too (#363, #429). For a major, also read the migration guide, check
+  `src/sync/` (the client and the sync calls), and run `npm run test:coverage`; the integration
+  tests run in CI's sync job.
 - **Supabase CLI (`supabase`) major:** read the release notes for every flag the `migrate` job
   (`db push --yes --remote=…`, `functions deploy "$function" --yes --remote=… --use-api` for each
   function), the

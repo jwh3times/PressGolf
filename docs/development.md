@@ -356,7 +356,9 @@ Jest tests too. Their imports are pinned in the source, because every merge to
 `main` deploys them; move the pins by hand. `scripts/edge-function-pins.test.mjs`
 (in `npm run test:scripts`) fails until every `supabase-js` pin matches the
 version `package-lock.json` resolves for the app, so a supabase-js bump,
-Dependabot's included, moves them on the same branch. Nothing checks or moves
+Dependabot's included, moves them on the same branch. That change is under
+`supabase/functions/`, so it also needs an `Unreleased` entry in `CHANGELOG.md`
+([Changelog check](agents/releases.md#changelog-check)). Nothing checks or moves
 `read-scorecard`'s `npm:@anthropic-ai/sdk` pin: Dependabot reads only the root
 `package.json`.
 
