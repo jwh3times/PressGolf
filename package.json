@@ -56,11 +56,11 @@
     "typescript": "^7.0.2"
   },
   "scripts": {
-    "start": "expo start",
-    "start:op": "eval \"$(op inject -i .env.op | grep -v '^#' | grep . | sed 's/^/export /')\" && expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
+    "start": "expo start --port 8086",
+    "start:op": "eval \"$(op inject -i .env.op | grep -v '^#' | grep . | sed 's/^/export /')\" && expo start --port 8086",
+    "android": "expo start --android --port 8086",
+    "ios": "expo start --ios --port 8086",
+    "web": "expo start --web --port 8086",
     "test": "jest",
     "test:coverage": "jest --coverage --runInBand",
     "typecheck": "tsc --noEmit",

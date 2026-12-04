@@ -49,9 +49,11 @@ explicit `owner_id`, then apply it.
 
 ## The local Supabase stack
 
-- **Ports:** another project's stack, or a Windows reserved port range, can hold 54321 and up
-  ([Sync integration tests](../development.md#sync-integration-tests) has the overrides). Never stop
-  another project's containers to make room.
+- **Ports:** this stack has its own block, 54350–54359, and Metro uses 8086
+  ([Local ports](../development.md#local-ports)); use no port outside that allocation. A Windows
+  reserved port range can still hold one of them ([Sync integration
+  tests](../development.md#sync-integration-tests) has the overrides). Never stop another
+  project's containers to make room.
 - **Rows pile up across test runs**, and nothing removes them. Never clear them with
   `npx supabase db reset`. A `57014` statement timeout on a large local stack is worth
   investigating, not rerunning: missing indexes made account deletion take over eight seconds (#242).
@@ -117,7 +119,7 @@ Orca's own boot of the AVD (`Medium_Phone_API_37.0`) has failed. What works:
    `emulator -avd Medium_Phone_API_37.0 -no-snapshot-load -gpu swiftshader_indirect -no-boot-anim -no-audio`.
 3. The AVD is a Play Store image, so `adb devices` shows `unauthorized` until someone ticks "Always
    allow" and clicks Allow in the emulator window.
-4. `orca emulator attach emulator-5554 --focus`, then `CI=1 npx expo start --android -c`.
+4. `orca emulator attach emulator-5554 --focus`, then `CI=1 npx expo start --android --port 8086 -c`.
 
 `adb` isn't on Git Bash's `PATH` (use `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe`) and needs
 `MSYS_NO_PATHCONV=1` for `/sdcard/...` paths. `uiautomator dump` gives labels and bounds, not hints;

@@ -26,11 +26,15 @@ npm ci
 
 | Command | Purpose |
 |---|---|
-| `npm start` | Start Metro and show the Expo QR code |
+| `npm start` | Start Metro on port 8086 and show the Expo QR code |
 | `npm run ios` | Start Metro and open the iOS target |
 | `npm run android` | Start Metro and open the Android target |
-| `npm run web` | Open the preview-only web target |
-| `npx expo start --tunnel` | Use a tunnel when phone and computer cannot communicate over LAN |
+| `npm run web` | Open the preview-only web target at `http://localhost:8086` |
+| `npm start -- --tunnel` | Use a tunnel when phone and computer cannot communicate over LAN |
+
+Every script passes `--port 8086` ([Local ports](#local-ports)), so a bare
+`npx expo start` or `npx expo run:android|ios` falls back to Expo's 8081;
+add `--port 8086` when running one directly.
 
 Without server variables, Press runs local-only. Demo mode defaults on in a
 plain development session and can be changed under **Settings → Demo data**.
@@ -39,6 +43,35 @@ The current dependencies run in Expo Go. Expo Go can only load native modules
 included in its own runtime. After adding a package with custom native code,
 install `expo-dev-client` with `npx expo install expo-dev-client` and use a
 [development build](https://docs.expo.dev/develop/development-builds/introduction/).
+
+## Local ports
+
+The maintainer's machine runs several projects at once, so each one has its own
+host ports. On that machine the shared map is `C:\dev\PORTS.md`; this section is
+what Press owns, and stands without it. Press has slot 6, Supabase block
+54350–54359 and private block 41600–41699. A new port takes the lowest unused
+number from the private block and is added here.
+
+| Port | Service | Set in |
+| --- | --- | --- |
+| 8086 | Metro (Expo dev server, native and web) | `--port 8086` in the `package.json` scripts |
+| 8099 | Static web build for the Playwright suite | `tests/web/serve.mjs`, `playwright.config.ts` |
+| 8098 | Store-listing renderer | `scripts/store-listing.mjs` |
+| 54350 | Supabase shadow database (`db diff`) | `supabase/config.toml` |
+| 54351 | Supabase API gateway: REST, Auth, Storage, `/mcp` | `supabase/config.toml`, `.mcp.json`, `.codex/config.toml` |
+| 54352 | Supabase Postgres | `supabase/config.toml` |
+| 54353 | Supabase Studio | `supabase/config.toml` |
+| 54354 / 54355 / 54356 | Mailpit web UI / SMTP / POP3 | `supabase/config.toml` `[local_smtp]` |
+| 54357 | Supabase analytics | `supabase/config.toml` |
+| 54358 | Edge runtime inspector | `supabase/config.toml` `[edge_runtime]` |
+| 54359 | Supabase pooler (off) | `supabase/config.toml` `[db.pooler]` |
+
+The slot's other ports (Vite 5773, preview 4773, Postgres 6032–6034, pgAdmin
+5650) are reserved and unused, and nothing in the private block is taken yet.
+Expo fails rather than drifting when 8086 is busy in a non-interactive run, and
+asks before taking another port in a terminal: answer no, because the local
+Auth `site_url` is `http://127.0.0.1:8086`. The stack's ports change only after
+`npx supabase stop` and `npx supabase start`.
 
 ## Adding or updating dependencies
 
@@ -161,7 +194,7 @@ through `cmd.exe` whatever terminal started it, so `npm run start:op` fails with
 yourself instead:
 
 ```bash
-eval "$(op inject -i .env.op | grep -v '^#' | grep . | sed 's/^/export /')" && npx expo start
+eval "$(op inject -i .env.op | grep -v '^#' | grep . | sed 's/^/export /')" && npx expo start --port 8086
 ```
 
 In native PowerShell, inject the two values into the current process without
@@ -300,12 +333,16 @@ lists functions and loads `supabase/functions/.env` as it starts, so restart the
 stack after adding a function or changing that file. Without the switch, the
 scorecard tests fail with `unavailable`.
 
-If another project's local Supabase already holds the default ports (54321 and
-up), start this one on others and point the runner at it:
+The stack runs on this project's own block, 54350–54359
+([Local ports](#local-ports)), so another project's stack on Supabase's
+defaults (54321 and up) doesn't collide with it. If something else still holds
+one of its ports, such as a Windows reserved range
+(`netsh int ipv4 show excludedportrange protocol=tcp`), move the stack for one
+start and point the runner at it:
 
 ```bash
-SUPABASE_API_PORT=55321 SUPABASE_DB_PORT=55322 SUPABASE_DB_SHADOW_PORT=55320 SUPABASE_STUDIO_PORT=55323 SUPABASE_LOCAL_SMTP_PORT=55324 SUPABASE_ANALYTICS_PORT=55327 SUPABASE_DB_POOLER_PORT=55329 npx supabase start -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
-SUPABASE_TEST_URL=http://127.0.0.1:55321 SUPABASE_TEST_ANON_KEY=<ANON_KEY from that start> SUPABASE_TEST_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from that start> npm run test:integration
+SUPABASE_API_PORT=<api> SUPABASE_DB_PORT=<db> SUPABASE_DB_SHADOW_PORT=<shadow> SUPABASE_STUDIO_PORT=<studio> SUPABASE_LOCAL_SMTP_PORT=<mailpit> SUPABASE_ANALYTICS_PORT=<analytics> SUPABASE_DB_POOLER_PORT=<pooler> npx supabase start -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
+SUPABASE_TEST_URL=http://127.0.0.1:<api> SUPABASE_TEST_ANON_KEY=<ANON_KEY from that start> SUPABASE_TEST_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from that start> npm run test:integration
 ```
 
 ### Edge Functions
@@ -478,7 +515,7 @@ npx eas-cli@latest env:set --name GOOGLE_MAPS_ANDROID_API_KEY \
 ```
 
 For a local `npx expo run:android`, set the variable for that one command:
-`GOOGLE_MAPS_ANDROID_API_KEY="$(op read 'op://PressGolf/Google Maps/android_api_key')" npx expo run:android`.
+`GOOGLE_MAPS_ANDROID_API_KEY="$(op read 'op://PressGolf/Google Maps/android_api_key')" npx expo run:android --port 8086`.
 
 ### Android permissions
 
@@ -605,7 +642,7 @@ extensions) stay in your own user config.
 | `expo` | `https://mcp.expo.dev/mcp`: EAS builds, workflows, submissions, store crashes and reviews | Expo account (OAuth) |
 | `context7` | `https://mcp.context7.com/mcp`: library docs | none; an API key raises the rate limit |
 | `playwright` | a local browser through `@playwright/mcp` 0.0.83, headless, with a fresh profile each run | none |
-| `supabase` | `http://127.0.0.1:54321/mcp`: the local stack only, through its API gateway to Studio | none |
+| `supabase` | `http://127.0.0.1:54351/mcp`: the local stack only, through its API gateway to Studio | none |
 
 **Claude Code.** The first session in the repository asks you to approve the
 project servers. Then run `/mcp`, pick `expo`, and sign in with the Expo
@@ -639,7 +676,8 @@ that excludes `studio` (as the integration-test command above does) leaves it
 unreachable: the route answers `503`. On Supabase CLI 3.4.0 the route answers
 an MCP `initialize` and lists the server's tools (checked 2026-11-28); on 3.0.0
 it returned `400 Bad Request`, and both files pointed at Studio's own endpoint,
-`http://127.0.0.1:54323/api/mcp`, which serves the same server.
+`/api/mcp` on the Studio port (now `http://127.0.0.1:54353/api/mcp`), which
+serves the same server.
 
 **Per-machine overrides.** In Claude Code, a local-scope server with the same
 name replaces the project entry on that machine only. Remove it with
@@ -666,7 +704,7 @@ Dependabot does not read them. Bump both together.
 - If `expo-modules-core` reports missing source files or Metro cannot resolve a
   package after an interrupted install, stop Metro, remove only the local
   `node_modules` directory, run `npm ci`, and restart with a cleared cache:
-  `npx expo start --clear`.
+  `npm start -- --clear`.
 - If browser-based Expo login cannot open a browser on Windows, copy the URL
   printed by the CLI into a browser manually while the command remains running.
 - Do not use Node releases below the SDK 58 minimum or untested bleeding-edge

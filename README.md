@@ -56,7 +56,7 @@ npm start
 
 Scan the QR code with the iOS Camera app or Expo Go on Android. The computer
 and phone normally need to be on the same network; if LAN discovery fails, run
-`npx expo start --tunnel`.
+`npm start -- --tunnel`.
 
 Without Supabase variables, the app is intentionally local-only and opens with
 the Saturday Dogs demo data. The current dependency set works in Expo Go. If a

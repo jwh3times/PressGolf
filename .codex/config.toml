@@ -48,4 +48,4 @@ args = ["-y", "@playwright/mcp@0.0.83", "--headless", "--isolated"]
 
 # The MCP_URL `supabase start` prints: the API gateway's /mcp route, served by Studio (docs/development.md § MCP servers).
 [mcp_servers.supabase]
-url = "http://127.0.0.1:54321/mcp"
+url = "http://127.0.0.1:54351/mcp"
