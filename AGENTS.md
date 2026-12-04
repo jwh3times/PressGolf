@@ -200,9 +200,10 @@ Single-context layout — `CONTEXT.md` and `docs/adr/` at the repository root, c
 
 `/handoff` writes a handoff document to the shared `Handoffs` folder, marks it active in that
 folder's `handoff_map.json` (through `node .agents/skills/handoff/handoff-map.mjs`, never by hand)
-and runs `/end-session`; `/lets-go` on the other machine resumes from it. How the folder reaches a
-machine belongs to the machine, not the repository: `~/.config/handoffs/config` sets
-`HANDOFFS_TRANSPORT` (`folder` for a synced folder, `proton-cli` for a local mirror moved by the
-`proton-drive` CLI), `HANDOFFS_DIR` and `HANDOFFS_REMOTE`, and an exported `HANDOFFS_DIR` still
-overrides the file. `/handoff` and `/lets-go` propose it on their first run on a machine; see
-`.agents/skills/handoff/machine-config.md`.
+and runs `/end-session`; `/lets-go` in the next session, on either machine, resumes from it. How
+the folder reaches a machine belongs to the machine, not the repository: `~/.config/handoffs/config`
+sets `HANDOFFS_TRANSPORT` (`folder` for a synced folder, `proton-cli` for a local mirror moved by
+the `proton-drive` CLI), `HANDOFFS_DIR`, `HANDOFFS_REMOTE` and `HANDOFFS_MACHINE` (the machine
+label a handoff records as "Written on"), and an exported variable of the same name still
+overrides the file. `/handoff` and `/lets-go` propose the config on their first run on a machine,
+and `/handoff` asks for the label; see `.agents/skills/handoff/machine-config.md`.
