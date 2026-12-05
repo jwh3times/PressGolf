@@ -52,6 +52,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { applyFollowed, type MoveNotice } from '../sync/move-notices';
 import { deleteAccount as deleteAccountRemote, isSupabaseConfigured } from '../sync/supabase';
 import { useDataSync, type SyncState } from '../sync/useDataSync';
+import { followRemovals, type CourseRemoval } from '../sync/course-removals';
 import type { Documents, SeenCells } from '../sync/rows';
 import { clearDataset, loadDataset, loadScanNoticeSeen, loadSettings, saveDataset, saveScanNoticeSeen, saveSettings } from './persistence';
 
@@ -659,6 +660,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  const takeCourseRemovals = useCallback(
+    (removals: CourseRemoval[], library: Course[]) => {
+      // The admin deleted or merged a course this phone holds (#382): the kept one takes its place.
+      commit((prev) => followRemovals(prev, removals, library));
+    },
+    [commit],
+  );
+
   const takeSeen = useCallback(
     (cells: SeenCells) => {
       commit((prev) => (JSON.stringify(prev.seenCells) === JSON.stringify(cells) ? prev : { ...prev, seenCells: cells }));
@@ -672,6 +681,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     onAdoptRemote: adoptRemote,
     onSharedData: takeShared,
     onMoveNotices: takeMoveNotices,
+    onCourseRemovals: takeCourseRemovals,
     seen: state.seenCells,
     onSeen: takeSeen,
   });

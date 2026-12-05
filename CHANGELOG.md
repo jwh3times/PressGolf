@@ -21,6 +21,13 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   on (#379).
 - Any golfer can leave a note of their own on each hole of any course in the library, not only
   on courses they added (#380).
+- The admin keeps the course library clean from a new **Course library** screen in Settings
+  (#382). Deleting a course is refused while any round or outing is on it. Merging two entries
+  for the same real course moves every round, outing and hole note on one to the other, each
+  round still settling from the tees it was played on, and its greens and map fill what the
+  kept course hadn't placed. A golfer's phone swaps the removed course for the kept one at its
+  next sync. A deleted course a round on that phone was still on stays there for the round,
+  which no longer syncs.
 
 ### Changed
 

@@ -407,7 +407,10 @@ npx supabase functions deploy read-scorecard --remote=<project-ref> --use-api
 ### The admin
 
 The admin approves or declines golfers' suggested changes to courses (#381) on the
-**Course suggestions** screen, which Settings shows only to them. The role is a row in
+**Course suggestions** screen, and deletes courses from the library or merges
+duplicates (#382) on the **Course library** screen
+([how](architecture.md#deleting-and-merging-courses)). Settings shows both only to
+them. The role is a row in
 `admins`, which no client can write. Grant it in the Supabase dashboard's SQL editor,
 which runs as the service role, with the account's id from **Authentication → Users**:
 

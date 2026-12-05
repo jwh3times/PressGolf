@@ -678,9 +678,11 @@ server has no sign-in screen and is unchanged.
 When the two Supabase public variables are present and a user is signed in,
 `useDataSync` is the active synchronization path:
 
-0. Before every push, on first contact and on the debounced path, it reads the
-   account's move notices and applies them ([below](#deleting-an-account)). If
-   that read fails, sync reports an error like any other, and the phone carries on.
+0. Before every push, on first contact and on the debounced path (`followServer`),
+   it reads the [course removals](#deleting-and-merging-courses) for the courses the
+   phone holds and applies them, then reads the account's move notices and applies
+   them ([below](#deleting-an-account)). If either read fails, sync reports an error
+   like any other, and the phone carries on.
 1. On first contact, it pulls the signed-in account's 26 snapshot tables (its
    own rows only), the outings shared with it, and every course the phone holds or
    points at (`coursesUsed`), from the [course library](#the-course-library).
@@ -748,6 +750,44 @@ phone that neither the last server snapshot nor the last shared pull has seen, a
 just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
 isn't pushed as this account's own. The demo and a build with no server keep the
 hand-typed **Create course**, on the phone only.
+
+<a id="deleting-and-merging-courses"></a>**Deleting and merging courses** (#382). The
+admin keeps the library clean from **Course library** (`src/app/course-library.tsx`),
+which Settings shows only to them: a search by name, then **Delete** or **Merge**, each
+on a card that names the course and its tees before anything happens (a merge searches
+again for the course to keep and names both). They call the server's `delete_course`
+and `merge_courses` (`deleteLibraryCourse` and `mergeLibraryCourses` in
+`src/sync/library.ts`), `security definer` functions that refuse anyone but the admin.
+`delete_course` refuses a course a round or outing is on; otherwise the course goes
+with its tees, versions, greens, map, hole notes and suggestions. `merge_courses`
+moves everything on the removed course to the kept one in one transaction. With the kept
+course on version K and the removed one on M, the kept course archives its tees as
+version K, takes the removed course's versions as K+1 to K+M, and moves to K+M+1 with
+its tees unchanged. A round on the removed course moves to version K+v of the kept one,
+v being the version it was played on (K+M for a round from before versions), so it
+keeps its tees, a posted round too (`posted_round_keeps_its_version` lets a merge move
+one, and only a move `course_removals` records). The kept course's rounds being played
+on K move up to K+M+1 with it. Outings move. A golfer's hole notes move, and where they
+wrote on the same hole of both, the two join with a line break when they fit in 280
+characters, or the kept course's note stays. Greens and map features move where the
+kept course has none for that hole or feature, and suggestions waiting on the removed
+course go with it.
+
+Each removal leaves a row in `course_removals` (`removed`, `kept`, the versions both
+were on, `removed_at`; `kept` null for a deletion), which every signed-in account reads
+and only those functions write, and a trigger refuses a course with a removed id ever
+being inserted again. Before every push, `pullCourseRemovals` (`src/sync/remote.ts`)
+reads the rows for the courses the phone holds, the merges into them, and each later
+step of a course merged again, and `followRemovals` (`src/sync/course-removals.ts`)
+applies them in order, as the store does too (`onCourseRemovals`). A merged course
+gives way to the kept one, fetched from the library when the phone lacks it, with its
+rounds and outings renumbered as the server renumbered them and the golfer's own hole
+notes joined as the server joined them; an organiser's notes come back with the shared
+pull. A deleted course leaves the phone, unless a round or outing there is on it: then
+it stays, marked `removed`, and `toRows` leaves it, and every round and outing on it,
+out of every push, since the server can no longer take them. Adopting the account's
+season keeps them (`keepingPhoneOnly`). Applying the same removals again changes
+nothing.
 
 <a id="a-new-course"></a>**A new course** (#383, `src/domain/course-draft.ts`).
 **Type it in**, offered after a search and after a failed one, opens a draft course
@@ -822,10 +862,12 @@ the phone's. `toRows` leaves a detached day's marks on the phone with the day, a
 mark whose round the phone doesn't hold yet still goes up, since a fresh install
 takes the account's marks before the shared outings' rounds arrive.
 
-The schema has 29 application tables: 26 snapshot tables plus
-`outing_members`, `mutations` and `move_notices`. Row-level security limits private data to its
+The schema has 33 application tables: 26 snapshot tables plus
+`outing_members`, `mutations`, `move_notices`, `admins`, `course_suggestions`,
+`course_removals` and `scorecard_scans`. Row-level security limits private data to its
 owner and grants outing members only the shared reads and score/junk writes
-they need, apart from the course library, which every signed-in account reads.
+they need, apart from the course library and `course_removals`, which every signed-in
+account reads.
 Every owner write also checks the row it hangs from (`owns_group`,
 `owns_course`, `owns_outing`, `owns_round`): a player goes on the writer's own
 roster, a green on their own course, a press in their own round. A round or

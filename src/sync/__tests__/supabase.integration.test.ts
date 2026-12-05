@@ -2,10 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { withNote } from '../../domain/course-map';
 import { withScoringChange } from '../../domain/course-version';
 import { makeCourse } from '../../domain/factory';
-import { fetchLibraryCourse, searchLibrary } from '../library';
+import { followRemovals } from '../course-removals';
+import { deleteLibraryCourse, fetchLibraryCourse, mergeLibraryCourses, searchLibrary } from '../library';
 import { mergeShared } from '../merge-shared';
 import { approveSuggestion, editCourse, isAdmin, mySuggestions, waitingSuggestions } from '../suggestions';
-import { pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
+import { pullCourseRemovals, pullLibraryCourses, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents } from '../rows';
 import {
   getSupabase,
@@ -605,4 +606,90 @@ describe('sync against a local Supabase stack', () => {
     expect(change).toMatchObject({ deviceId: 'bens-phone', outingId: outing.id, value: 4 });
     ben.realtime.disconnect();
   }, 90_000);
+});
+
+describe('the admin keeps the course library clean (#382)', () => {
+  /** A new account holding the admin role, granted as the service role grants it. */
+  async function signUpAdmin(): Promise<Account> {
+    const admin = await signUp('cal');
+    const service = createClient(process.env.SUPABASE_TEST_URL!, process.env.SUPABASE_TEST_SERVICE_ROLE_KEY!, {
+      auth: { persistSession: false },
+    });
+    const { error } = await service.from('admins').insert({ account: admin.id });
+    expect(error).toBeNull();
+    return admin;
+  }
+
+  /** A phone's documents with the admin's removals applied, as the sync applies them before a push. */
+  async function followed(phone: Documents): Promise<Documents> {
+    const removals = await pullCourseRemovals(coursesUsed(toRows(phone)));
+    const kept = removals.flatMap((r) => (r.kept ? [r.kept] : []));
+    return followRemovals(phone, removals, fromRows(await pullLibraryCourses(kept)).courses);
+  }
+
+  it("deletes a course nobody plays, refuses one a round is on, and refuses anyone but the admin; a phone holding it drops it, and can't put it back", async () => {
+    const ann = await signUp('ann');
+    const season = demoDocuments(`${RUN}delete`);
+    const played = season.courses[0];
+    const junk = makeCourse(`Junk ${RUN}`, 9);
+    const phone = { ...season, courses: [...season.courses, junk] };
+    await pushSnapshot(toRows(phone));
+    await expect(deleteLibraryCourse(junk.id)).rejects.toThrow('Only the admin deletes a course.');
+
+    await signUpAdmin();
+    await expect(deleteLibraryCourse(played.id)).rejects.toThrow("Rounds are played on this course, so it can't be deleted.");
+    await deleteLibraryCourse(junk.id);
+    expect(await fetchLibraryCourse(junk.id)).toBeNull();
+    expect(await fetchLibraryCourse(played.id)).not.toBeNull();
+
+    await signInAs(ann);
+    expect((await followed(phone)).courses.map((c) => c.id)).toEqual(season.courses.map((c) => c.id));
+    await expect(pushSnapshot(toRows(phone))).rejects.toThrow('This course was removed from the library.');
+  });
+
+  it('merges a duplicate: its rounds keep their card on the kept course, its outing and notes move, and a phone holding it ends up with the kept one', async () => {
+    const ann = await signUp('ann');
+    const season = demoDocuments(`${RUN}merge`);
+    const duplicate = season.courses.find((c) => c.id === season.outings[0].courseId)!;
+    const kept = makeCourse(`${duplicate.name} ${RUN}`);
+    const phone = { ...season, courses: [...season.courses, kept] };
+    await pushSnapshot(toRows(phone));
+    const onDuplicate = season.rounds.filter((r) => r.courseId === duplicate.id);
+    expect(onDuplicate.length).toBeGreaterThan(0);
+
+    // Ben holds the duplicate from the library, with a note of his own on it.
+    const ben = await signUp('ben');
+    const library = await fetchLibraryCourse(duplicate.id);
+    const bens: Documents = { groups: [], rounds: [], outings: [], clubs: [], marks: [], courses: [{ ...library!, notes: withNote([], 2, 'Two-tier green.') }] };
+    expect(await reconcile(toRows(bens))).toMatchObject({ status: 'pushed' });
+
+    await expect(mergeLibraryCourses(duplicate.id, kept.id)).rejects.toThrow('Only the admin merges courses.');
+    await signUpAdmin();
+    await mergeLibraryCourses(duplicate.id, kept.id);
+    expect(await fetchLibraryCourse(duplicate.id)).toBeNull();
+    const after = (await fetchLibraryCourse(kept.id))!;
+    // Both were on their first version: the kept course's tees, then the duplicate's, then the kept course again.
+    expect(after.version).toBe(3);
+    expect(after.versions?.find((v) => v.version === 2)?.tees).toEqual(duplicate.tees);
+
+    // Ann's rounds and outing moved, each round to the kept course's version holding the tees it was played on.
+    await signInAs(ann);
+    const hers = fromRows(await pullSnapshot());
+    for (const round of onDuplicate) expect(hers.rounds.find((r) => r.id === round.id)).toMatchObject({ courseId: kept.id, courseVersion: 2 });
+    expect(hers.outings.find((o) => o.id === season.outings[0].id)?.courseId).toBe(kept.id);
+    expect(hers.courses.find((c) => c.id === kept.id)?.notes).toEqual(duplicate.notes);
+    // Her phone, still holding the duplicate, follows the merge to what the server has, and pushes cleanly.
+    const annFollows = await followed(phone);
+    expect(annFollows.courses.map((c) => c.id)).not.toContain(duplicate.id);
+    expect(byId(annFollows).rounds.map((r) => [r.id, r.courseId, r.courseVersion])).toEqual(byId(hers).rounds.map((r) => [r.id, r.courseId, r.courseVersion]));
+    expect(await reconcile(toRows(annFollows))).toMatchObject({ status: 'pushed' });
+
+    // Ben's phone swaps the duplicate for the kept course, his note with it.
+    await signInAs(ben);
+    const benFollows = await followed(bens);
+    expect(benFollows.courses.map((c) => c.id)).toEqual([kept.id]);
+    expect(benFollows.courses[0].notes).toEqual([{ number: 2, text: 'Two-tier green.' }]);
+    expect(await reconcile(toRows(benFollows))).toMatchObject({ status: 'pushed' });
+    expect((await pullSnapshot()).course_hole_notes).toEqual([{ course_id: kept.id, number: 2, text: 'Two-tier green.' }]);
+  });
 });

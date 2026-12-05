@@ -3,12 +3,14 @@ import { buildDemoDataset } from '../../demo/seed';
 import { makeTestCourse } from '../../domain/__tests__/helpers';
 import { changesAnything, mergeShared } from '../merge-shared';
 import type { MoveNotice } from '../move-notices';
-import { pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from '../remote';
+import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from '../remote';
 import { emptySnapshot, toRows } from '../rows';
 import { useDataSync } from '../useDataSync';
 import type { SeenCells } from '../rows';
 
 jest.mock('../remote', () => ({
+  pullCourseRemovals: jest.fn(),
+  pullLibraryCourses: jest.fn(),
   pullMoveNotices: jest.fn(),
   pullSharedOutings: jest.fn(),
   pushChanges: jest.fn(),
@@ -20,6 +22,8 @@ const mockReconcile = reconcile as jest.MockedFunction<typeof reconcile>;
 const mockPush = pushChanges as jest.MockedFunction<typeof pushChanges>;
 const mockPullShared = pullSharedOutings as jest.MockedFunction<typeof pullSharedOutings>;
 const mockPullNotices = pullMoveNotices as jest.MockedFunction<typeof pullMoveNotices>;
+const mockPullRemovals = pullCourseRemovals as jest.MockedFunction<typeof pullCourseRemovals>;
+const mockPullLibrary = pullLibraryCourses as jest.MockedFunction<typeof pullLibraryCourses>;
 const mockMergeShared = mergeShared as jest.MockedFunction<typeof mergeShared>;
 const mockChangesAnything = changesAnything as jest.MockedFunction<typeof changesAnything>;
 
@@ -40,6 +44,7 @@ function options(enabled = true) {
     onAdoptRemote: jest.fn(),
     onSharedData: jest.fn(),
     onMoveNotices: jest.fn(),
+    onCourseRemovals: jest.fn(),
     seen: null as SeenCells | null,
     onSeen: jest.fn(),
   };
@@ -64,6 +69,8 @@ beforeEach(() => {
   mockPush.mockImplementation(async (local) => local);
   mockPullShared.mockResolvedValue(emptySnapshot());
   mockPullNotices.mockResolvedValue([]);
+  mockPullRemovals.mockResolvedValue([]);
+  mockPullLibrary.mockResolvedValue(emptySnapshot());
   mockMergeShared.mockImplementation((local) => local);
   mockChangesAnything.mockReturnValue(false);
 });
@@ -606,5 +613,74 @@ describe('move notices, after an organiser deletes their account', () => {
     await act(async () => finish(gone));
     expect(mockPush).not.toHaveBeenCalled();
     expect(input.onMoveNotices).not.toHaveBeenCalled();
+  });
+});
+
+describe('courses the admin removed (#382)', () => {
+  const course = documents.courses[0];
+  const kept = { ...course, id: 'kept-course', name: 'The one kept' };
+  const merged = [{ removed: course.id, kept: kept.id, kept_was: 1, removed_was: 1 }];
+  const library = toRows({ ...documents, groups: [], rounds: [], outings: [], clubs: [], courses: [kept] });
+
+  it('swaps a merged course for the kept one before first contact', async () => {
+    mockPullRemovals.mockResolvedValue(merged);
+    mockPullLibrary.mockResolvedValue(library);
+    const input = options();
+    const view = await renderHook(() => useDataSync(input));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+
+    expect(mockPullRemovals.mock.calls[0][0]).toContain(course.id);
+    expect(mockPullLibrary).toHaveBeenCalledWith([kept.id]);
+    expect(input.onCourseRemovals).toHaveBeenCalledWith(merged, [expect.objectContaining({ id: kept.id })]);
+    const sent = mockReconcile.mock.calls[0][0];
+    expect(sent.courses.map((c) => c.id)).not.toContain(course.id);
+    expect(sent.rounds.every((r) => r.course_id !== course.id)).toBe(true);
+    expect(mockPullRemovals.mock.invocationCallOrder[0]).toBeLessThan(mockReconcile.mock.invocationCallOrder[0]);
+  });
+
+  it('before a push in a running session, and the merge after it starts from the swapped documents', async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    expect(input.onCourseRemovals).not.toHaveBeenCalled();
+
+    mockPullRemovals.mockResolvedValue(merged);
+    mockPullLibrary.mockResolvedValue(library);
+    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await advancePush();
+    await waitFor(() => expect(mockReconcile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+
+    expect(input.onCourseRemovals).toHaveBeenCalledWith(merged, expect.anything());
+    expect(mockMergeShared.mock.calls.at(-1)?.[0].courses.map((c) => c.id)).not.toContain(course.id);
+  });
+
+  it("doesn't carry on once sync has gone off while it read the removals or the kept course", async () => {
+    let read!: (removals: typeof merged) => void;
+    mockPullRemovals.mockImplementationOnce(() => new Promise((resolve) => (read = resolve)));
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await view.rerender({ ...input, enabled: false });
+    await act(async () => read(merged));
+    expect(mockPullLibrary).not.toHaveBeenCalled();
+
+    let pulled!: (rows: typeof library) => void;
+    mockPullRemovals.mockResolvedValue(merged);
+    mockPullLibrary.mockImplementationOnce(() => new Promise((resolve) => (pulled = resolve)));
+    await view.rerender(input);
+    await waitFor(() => expect(mockPullLibrary).toHaveBeenCalled());
+    await view.rerender({ ...input, enabled: false });
+    await act(async () => pulled(library));
+    expect(input.onCourseRemovals).not.toHaveBeenCalled();
+    expect(mockReconcile).not.toHaveBeenCalled();
+  });
+
+  it('pulls nothing from the library when the phone already holds the kept course, and leaves a phone nothing was removed from alone', async () => {
+    mockPullRemovals.mockResolvedValue([{ removed: 'not-on-this-phone', kept: course.id, kept_was: 9, removed_was: 1 }]);
+    const input = options();
+    const view = await renderHook(() => useDataSync(input));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    expect(mockPullLibrary).not.toHaveBeenCalled();
+    expect(input.onCourseRemovals).not.toHaveBeenCalled();
   });
 });

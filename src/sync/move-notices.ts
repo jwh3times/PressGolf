@@ -217,14 +217,18 @@ export function followMoveNotices<T extends HeldWithBag>(
  * and the marks made on it.
  */
 export function keepingPhoneOnly(local: Held & Pick<Documents, 'marks'>, remote: Documents): Documents {
-  const detached = local.outings.filter((outing) => outing.detached);
+  // A course the admin deleted stays with the rounds on it, which never went up (#382).
+  const removed = local.courses.filter((course) => course.removed);
+  const removedIds = new Set(removed.map((course) => course.id));
+  const detached = local.outings.filter((outing) => outing.detached || removedIds.has(outing.courseId));
   const detachedIds = new Set(detached.map((outing) => outing.id));
-  const keptRounds = local.rounds.filter((round) => round.outingId !== null && detachedIds.has(round.outingId));
+  const keptRounds = local.rounds.filter((round) => (round.outingId !== null && detachedIds.has(round.outingId)) || removedIds.has(round.courseId));
   const keptRoundIds = new Set(keptRounds.map((round) => round.id));
   const ids = new Set(remote.groups.map((group) => group.id));
   return {
     ...remote,
     groups: [...remote.groups, ...local.groups.filter((group) => group.phoneOnly && !ids.has(group.id))],
+    courses: [...remote.courses, ...removed],
     rounds: [...remote.rounds, ...keptRounds],
     outings: [...remote.outings, ...detached],
     marks: [...remote.marks, ...local.marks.filter((mark) => keptRoundIds.has(mark.roundId))],

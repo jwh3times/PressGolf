@@ -33,6 +33,9 @@ interface MatchRow {
 /** The fewest letters worth searching for; the server answers nothing for fewer. */
 export const SEARCH_MIN = 2;
 
+/** Long enough that a name typed at speed is one search. */
+export const SEARCH_DELAY_MS = 400;
+
 /** Library courses whose name holds `term`, nearest to `near` first, or by name. */
 export async function searchLibrary(term: string, near: LatLng | null): Promise<LibraryMatch[]> {
   const supabase = getSupabase();
@@ -55,4 +58,26 @@ export async function searchLibrary(term: string, near: LatLng | null): Promise<
 /** One library course, whole, with its creator, for the phone to hold; null if it's gone. */
 export async function fetchLibraryCourse(id: string): Promise<Course | null> {
   return fromRows(await pullLibraryCourses([id])).courses[0] ?? null;
+}
+
+/**
+ * Takes a course out of the library, as the admin (#382). The server refuses anyone
+ * else, and a course a round or outing is on: its message says so.
+ */
+export async function deleteLibraryCourse(id: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('This build has no server configured.');
+  const { error } = await supabase.rpc('delete_course', { target: id });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Merges `removeId` into `keepId`, as the admin (#382): every round, outing and hole
+ * note on it moves to the kept course, and it leaves the library.
+ */
+export async function mergeLibraryCourses(removeId: string, keepId: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('This build has no server configured.');
+  const { error } = await supabase.rpc('merge_courses', { remove_id: removeId, keep_id: keepId });
+  if (error) throw new Error(error.message);
 }

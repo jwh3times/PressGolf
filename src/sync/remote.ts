@@ -11,6 +11,7 @@
  * a season — and a second device.
  */
 import { changedRows, conflictTarget, countDeletions, deletions, GUEST_WRITES, identify, isEmpty, splitByOwner, type Deletions } from './diff';
+import type { CourseRemoval } from './course-removals';
 import type { MoveNotice } from './move-notices';
 import { cellValue, countRows, coursesUsed, emptySnapshot, sawJunk, seenValue, TABLES, type JunkRow, type ScoreRow, type SeenCells, type Snapshot } from './rows';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -188,6 +189,35 @@ export async function pullMoveNotices(): Promise<MoveNotice[]> {
   if (!supabase) throw new Error('This build has no server configured.');
   await requireUserId();
   return (await selectAll(supabase, 'move_notices', 'kind,from_id', (query) => query)) as unknown as MoveNotice[];
+}
+
+/**
+ * What the admin removed from the library among `courseIds` (#382), and the merges into
+ * them, whose rounds being played move up with the kept course. A course merged into one
+ * that was merged again brings each later step too. In the order the server made them,
+ * for `followRemovals`.
+ */
+export async function pullCourseRemovals(courseIds: readonly string[]): Promise<CourseRemoval[]> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('This build has no server configured.');
+  await requireUserId();
+  const found = new Map<string, Record<string, unknown>>();
+  const read = async (column: 'removed' | 'kept', ids: string[]) => {
+    if (ids.length === 0) return;
+    for (const row of await selectAll(supabase, 'course_removals', 'removed', (query) => query.in(column, ids))) found.set(row.removed as string, row);
+  };
+  const asked = new Set(courseIds);
+  await read('removed', [...asked]);
+  await read('kept', [...asked]);
+  for (;;) {
+    const next = [...new Set([...found.values()].map((row) => row.kept as string | null))].filter((id): id is string => id !== null && !asked.has(id));
+    if (next.length === 0) break;
+    next.forEach((id) => asked.add(id));
+    await read('removed', next);
+  }
+  return [...found.values()]
+    .sort((a, b) => String(a.removed_at).localeCompare(String(b.removed_at)))
+    .map((row) => ({ removed: row.removed as string, kept: row.kept as string | null, kept_was: row.kept_was as number | null, removed_was: row.removed_was as number | null }));
 }
 
 export interface PushResult {

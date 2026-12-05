@@ -28,7 +28,9 @@ account that added a course changes it and draws its out-of-bounds lines. Any
 golfer can leave a note of their own on each hole, which the guests of days they
 organise there read too. Anyone else can fill a value nobody set or add a
 tee, which goes straight in, and suggest any other change, which waits for the
-[admin](docs/architecture.md#suggestions) to approve or decline. A
+[admin](docs/architecture.md#suggestions) to approve or decline. The admin also
+[deletes courses and merges duplicates](docs/architecture.md#deleting-and-merging-courses),
+and a round on a merged course keeps the tees it was played on. A
 player's bag keeps how far they carry each club and how they usually score,
 typed in once and backed up with their account. In a round that isn't a
 tournament round, or looking a course over, the app suggests a club, where to aim and when to lay
@@ -132,7 +134,7 @@ As of October 2026:
   Supabase stack (real auth, API, row-level security, realtime and the
   account-deletion function) with two accounts that must stay apart.
 - CI exports production Metro bundles for Android and iOS and verifies every
-  database migration plus 175 row-level-security assertions against Postgres 16
+  database migration plus 205 row-level-security assertions against Postgres 16
   (December 2026).
 - A scheduled and manually runnable Maestro workflow builds release apps for
   both platforms and completes a demo round through scoring, settlement, and
@@ -178,10 +180,16 @@ As of October 2026:
   after a reinstall, and one taken off it still shows on another phone
   ([#398](https://github.com/jwh3times/PressGolf/issues/398)). That a new course
   has a location is checked by the phone, not the server, and picking it on a map
-  works on phones only. A course deleted from the library after a phone added it,
-  and before that phone next syncs, goes back up as that phone's account's own.
+  works on phones only. A course its creator deletes from the library after
+  another phone added it, and before that phone next syncs, goes back up as that
+  phone's account's own.
   The search, adding and typing in a course have been checked in Jest and against
-  a local stack, not on a phone. Scanning a scorecard
+  a local stack, not on a phone. A round or outing a phone holds on a course the
+  admin deletes before it first syncs stays on that phone and never syncs
+  ([#382](https://github.com/jwh3times/PressGolf/issues/382)). A phone on an
+  older build doesn't follow the admin's deletions and merges, and can be left
+  with a sync error while it holds a removed course. Deleting and merging have
+  been checked in Jest and against a local stack, not on a phone. Scanning a scorecard
   ([#385](https://github.com/jwh3times/PressGolf/issues/385)) needs signal, an
   account and a phone (the web build has none), allows each account 10 scans a
   day, and takes up to 4 photos of one card; the photos are read by Claude, from

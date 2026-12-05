@@ -33,8 +33,11 @@ maintain parallel release branches yet.
   read it. Anyone else changes a
   course only through the `edit_course` function, which fills gaps and keeps the
   rest as a suggestion that only the admin (a row in `admins`, written by the
-  service role alone) approves or declines. CI exercises 175 isolation and
-  write-boundary assertions against Postgres 16 (December 2026).
+  service role alone) approves or declines. Only the admin deletes a course or
+  merges one into another, through the `delete_course` and `merge_courses`
+  functions; the record of what was removed (`course_removals`) holds course ids
+  and versions only, and every signed-in account reads it. CI exercises 205
+  isolation and write-boundary assertions against Postgres 16 (December 2026).
 - Demo and live data use different storage namespaces, and demo data is never
   uploaded.
 - `EXPO_PUBLIC_SUPABASE_URL` and the Supabase publishable/legacy anon key are
