@@ -1,5 +1,5 @@
 import * as fc from 'fast-check';
-import { asPlayed, currentVersion, forTee, withScoringChange } from '../course-version';
+import { asPlayed, currentVersion, forTee, toNewestVersion, withScoringChange } from '../course-version';
 import { settleOuting, settleRound } from '../engine';
 import { playerTee, RoundContext } from '../engine/context';
 import { buildSeason } from '../season';
@@ -140,5 +140,20 @@ describe('course versions (#377)', () => {
         ),
       );
     });
+  });
+});
+
+describe('moving a round onto the newest version (#379)', () => {
+  const course = edited(makeTestCourse(), swapFirstTwo);
+
+  it('has nothing to move for a posted or abandoned round, nor one on the newest version', () => {
+    const playing = { ...makeTestRound({ scores: [] }), courseVersion: 1 };
+    for (const status of ['completed', 'abandoned'] as const) {
+      const closed = { ...playing, status };
+      expect(toNewestVersion([closed], closed, course)).toBeNull();
+    }
+    const current = { ...playing, courseVersion: 2 };
+    expect(toNewestVersion([current], current, course)).toBeNull();
+    expect(toNewestVersion([playing], playing, course)).toEqual({ version: 2, rounds: [{ ...playing, courseVersion: 2 }] });
   });
 });

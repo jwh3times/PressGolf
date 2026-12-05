@@ -17,7 +17,7 @@ import {
   Stepper,
   Switch,
 } from '../../components/primitives';
-import { asPlayed } from '../../domain/course-version';
+import { asPlayed, currentVersion, roundVersion, toNewestVersion } from '../../domain/course-version';
 import { maxExposure } from '../../domain/engine';
 import { money, popsSpread } from '../../domain/engine/context';
 import { FORMATS } from '../../domain/formats';
@@ -64,6 +64,11 @@ export default function FormatScreen() {
   // The tees as this round plays them (#377).
   const { tees } = asPlayed(course, round);
   const roundTee = tees.find((t) => t.id === round.teeId) ?? tees[0];
+  // A round being played on an earlier version of its course, which its organiser can move on (#379).
+  const playedOn = roundVersion(round, course);
+  const newest = currentVersion(course);
+  const move = toNewestVersion(store.rounds, round, course);
+  const note = { color: ink.soft, lineHeight: 19 };
   const exposure = maxExposure(round, course, group.players);
   // An outing's low man is the lowest in the whole field, so the working looks across every group.
   const workings = workingsFor(round.outingId ? store.outingRounds : [round], course, group.players);
@@ -89,6 +94,39 @@ export default function FormatScreen() {
             Greenies, sandies, chip-ins and polies are tapped live on the course, so they are off
             for a card. Presses and Wolf partners go in on the Score tab, beside the card.
           </Body>
+        </Card>
+      ) : null}
+
+      {move ? (
+        <Card style={{ padding: 16, gap: 10 }}>
+          <Eyebrow>Course version</Eyebrow>
+          {store.organisesRound(round.id) ? (
+            <>
+              <Body style={note}>
+                {`The course has changed since this round started: it’s on version ${newest}, and this round plays version ${playedOn}.`}
+              </Body>
+              {'rounds' in move ? (
+                <>
+                  <Body style={note}>
+                    {round.outingId
+                      ? 'Moving scores every group of the day from the course as it is now. Pops stay as they are until you recalculate them.'
+                      : 'Moving scores the round from the course as it is now. Pops stay as they are until you recalculate them.'}
+                  </Body>
+                  <GhostButton label={`Move to version ${move.version}`} onPress={() => store.moveToNewestVersion(round.id)} />
+                </>
+              ) : (
+                <Body style={note}>
+                  {move.stuck === 'tee gone'
+                    ? 'It can’t move: a tee the day is played from is no longer on the course.'
+                    : `It can’t move: a group of the day was posted on version ${playedOn}, and the day’s pots read one card.`}
+                </Body>
+              )}
+            </>
+          ) : (
+            <Body style={note}>
+              {`This round plays version ${playedOn} of the course. The course is on version ${newest} now, and only the organiser can move the round to it.`}
+            </Body>
+          )}
         </Card>
       ) : null}
 

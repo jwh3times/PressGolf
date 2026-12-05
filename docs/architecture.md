@@ -78,6 +78,20 @@ greens, map and notes change in place. Choosing a tee added since a round starte
 moves that round, if it hasn't been posted, to the course's current version
 (`forTee`), with every change made since.
 
+<a id="moving-a-round-to-the-newest-version"></a>**Moving a round to the newest version** (#379).
+The Format tab tells the organiser of a round being played on an earlier version
+that the course has changed, and offers to move it, as when a stroke-index fix is
+approved mid-round. `toNewestVersion` moves the round, and every other group of its
+outing still being played, since an outing's field pots read one version for the
+whole day. It refuses when a group of the day was posted on an earlier version, or a
+tee the day plays from has left the course, and the tab says which. Pops stay as
+stored until the organiser recalculates them. Whose a round is comes from its row's
+`owner_id` (`Round.organiser`, absent on a round only this phone has), so a guest's
+phone shows only which version the round plays. A posted or abandoned round never
+moves, and the server refuses changing a posted round's `course_version`
+(`posted_round_keeps_its_version`). Reopening one from History makes it a round being
+played again, which can move.
+
 <a id="suggestions"></a>**Changes to someone else's course** (#381). Only a course's
 creator writes its rows. On anyone else's phone the course editor collects edits in
 a draft (`courseDraft` in `AppStore`), not kept between launches, and sends it

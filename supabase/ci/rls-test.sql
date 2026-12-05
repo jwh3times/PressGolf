@@ -540,3 +540,24 @@ update scorecard_scans set scans = 0;
 delete from scorecard_scans;
 reset role;
 select expect('nor resets or deletes one', (select scans from scorecard_scans where account = :'bob'), 10);
+
+-- ── A posted round keeps its course version (#379) ───────────────────────────
+-- Her private round is on a course that has changed since. She can move it on
+-- while it's being played, never once it's posted.
+set role authenticated;
+set request.jwt.claim.sub = :'alice';
+update rounds set course_version = 2 where id = 'r9';
+select expect('the organiser moves a round being played onto a newer version', (select course_version from rounds where id = 'r9'), 2);
+update rounds set status = 'completed', completed_at = 2 where id = 'r9';
+do $$ begin
+  update rounds set course_version = 3 where id = 'r9';
+  raise exception 'FAILED: a posted round moved to another course version';
+exception when check_violation then raise notice 'ok: a posted round''s course version never changes';
+end $$;
+select expect('and it stays on the version it was posted on', (select course_version from rounds where id = 'r9'), 2);
+update rounds set name = 'Renamed after posting' where id = 'r9';
+select expect('while the rest of a posted round still saves', (select count(*) from rounds where id = 'r9' and name = 'Renamed after posting'), 1);
+-- Reopened, it's being played again, and can move.
+update rounds set status = 'active', completed_at = null, course_version = 3 where id = 'r9';
+select expect('a reopened round moves again', (select course_version from rounds where id = 'r9'), 3);
+reset role;

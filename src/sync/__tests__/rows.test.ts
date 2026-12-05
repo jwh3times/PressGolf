@@ -288,6 +288,24 @@ describe('course versions in rows (#377)', () => {
   });
 });
 
+describe("a round's organiser in rows (#379)", () => {
+  it('reads whose a round is from a row the server sent, and never sends one', () => {
+    const rows = toRows(demoDocuments());
+    expect(rows.rounds[0]).not.toHaveProperty('owner_id');
+
+    const theirs = { ...rows.rounds[0], owner_id: 'the-organiser' };
+    const gone = { ...rows.rounds[0], id: 'gone', owner_id: null };
+    const back = fromRows({ ...rows, rounds: [theirs, gone] }).rounds;
+    expect(back[0].organiser).toBe('the-organiser');
+    expect(back[1].organiser).toBeNull();
+    expect(toRows({ ...demoDocuments(), rounds: back }).rounds[0]).not.toHaveProperty('owner_id');
+  });
+
+  it("leaves a round this phone made as its own, with no organiser", () => {
+    expect(fromRows(toRows(demoDocuments())).rounds[0]).not.toHaveProperty('organiser');
+  });
+});
+
 describe('coursesUsed', () => {
   it('names every course a snapshot holds or points at, once (#378)', () => {
     const rows = toRows(demoDocuments());
