@@ -65,7 +65,7 @@ A set of changes to a course someone else created, from one golfer, that waits f
 _Avoid_: edit request, proposal, pending change
 
 **Admin**:
-The account that approves or declines suggestions. There is one, the maintainer's.
+The account that approves or declines suggestions, and deletes courses from the course library or merges two entries for the same course into one. There is one, the maintainer's.
 _Avoid_: moderator, keeper
 
 **Tee card**:
