@@ -19,9 +19,17 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   one card, and the tab says why when the day can't move. A guest sees which version the round
   plays. A posted round never moves, and the server refuses to change the version it was posted
   on (#379).
+- Any golfer can leave a note of their own on each hole of any course in the library, not only
+  on courses they added (#380).
 
 ### Changed
 
+- Hole notes are now each golfer's own, not part of the course everyone shares (#380). Only you,
+  and the guests of an outing you organise on that course, read yours. A guest sees the
+  organiser's notes on the hole map, under "From the organiser" and read only, above their own,
+  and the course guide reads both. Nobody else playing the course sees either. A note the
+  organiser wrote that a phone already holds from an earlier version is cleared once and comes
+  back with the next sync, marked as the organiser's.
 - The account-deletion and scorecard-reading services now run supabase-js 2.120.0, the version the
   app moved to (#429).
 

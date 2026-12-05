@@ -132,7 +132,7 @@ As of October 2026:
   Supabase stack (real auth, API, row-level security, realtime and the
   account-deletion function) with two accounts that must stay apart.
 - CI exports production Metro bundles for Android and iOS and verifies every
-  database migration plus 168 row-level-security assertions against Postgres 16
+  database migration plus 175 row-level-security assertions against Postgres 16
   (December 2026).
 - A scheduled and manually runnable Maestro workflow builds release apps for
   both platforms and completes a demo round through scoring, settlement, and
@@ -216,6 +216,9 @@ As of October 2026:
 - The hole map has been checked in Jest and in the web build on Torrey Pines
   South's real map, not yet on a phone. It is drawn from the saved map, so it
   works without signal; its satellite switch, on phones only, needs signal.
+  An organiser's hole notes reach a guest's phone with the day, at its next sync
+  ([#380](https://github.com/jwh3times/PressGolf/issues/380)); that has been
+  checked in Jest and against a local stack, not on a phone.
 - The bag (Settings → My bag) is typed in by hand, and a club's tracked carry
   changes it only when **Use** is pressed. Checked on an iPhone, except at the
   largest text size and on a second device.

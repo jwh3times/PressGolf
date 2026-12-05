@@ -74,7 +74,7 @@ the tees a round was played on, and a posted round never changes when its course
 does, and an outing's field pots play the version its groups started on. Nothing
 copies a course into a round. A round saved before versions, or one whose version
 isn't on the phone, plays the course as it is. The course's own name, location,
-greens, map and notes change in place. Choosing a tee added since a round started
+greens and map change in place, as do the hole notes on it. Choosing a tee added since a round started
 moves that round, if it hasn't been posted, to the course's current version
 (`forTee`), with every change made since.
 
@@ -295,7 +295,8 @@ course edge stops counting there.
 
 It shows as **How the hole plays** on the hole map, and in the **course
 guide** (`src/app/course-guide.tsx`), which lists every hole with its drawing,
-par, yards, one summary line per zone (`zoneSummary`) and the owner's note.
+par, yards, one summary line per zone (`zoneSummary`), the golfer's note and any
+from an organiser (`organiserNotesFor`).
 Under the Score screen's preview, one line follows the shot the player faces
 (`facingZone`): the tee shot until 100 yards from the tee, then on a par 5 the
 second shot while 200 yards or more from the green, then the green. It never
@@ -331,9 +332,13 @@ yardage book would be. A note is its author's, not the course's (#380): the serv
 keys it by course, account and hole, and only its author writes it. The guests of an
 outing its author organises on that course read it too (`organiser_shares_notes`),
 and nobody else does. On the phone a note from someone else carries its author as
-`by`. The hole map shows it read only, under "From the organiser", beside the
+`by`. The hole map shows it read only, under "From the organiser", above the
 golfer's own. `toRows` never sends it, and `mergeShared` keeps the golfer's own notes
-as the phone has them while it takes an organiser's from the shared pull.
+as the phone has them while it takes an organiser's from the shared pull. Nothing
+marked whose a note was before this (storage version 4 or older), so a syncing phone
+drops, once, the notes it holds on courses someone else created: an organiser's came
+from the shared pull, which brings them back marked, and one the golfer typed there
+had never reached the server (`unmarkedNotesGo` in `src/store/persistence.ts`).
 
 **Draw out of bounds**, on the course editor's satellite map
 (`src/app/green-map.tsx`), draws a line along the stakes: taps add points,
@@ -713,7 +718,7 @@ cards, greens and map, and a round or outing may be played on any of them. Writi
 course's rows stays with the account that created it, which each row records as its
 `owner_id` (null once that account has gone, and read onto the phone as
 `Course.createdBy`). Anyone else changes it through the server, by
-[suggestion](#suggestions). Hole notes are their author's, read only by the guests of the days they organise (#380).
+[suggestion](#suggestions). Hole notes are their author's, read only by them and the guests of the days they organise on that course (#380).
 The phone never mirrors the library: the shared pull fetches the courses it holds or
 its rounds, outings and groups point at (`coursesUsed`), and `mergeShared` takes the
 server's copy of each one someone else created, so its creator's change reaches every
