@@ -120,6 +120,36 @@ describe('followRemovals (#382)', () => {
     expect(listed.hiddenCourses).toEqual([]);
   });
 
+  it('changes nothing for a deleted course the phone never held, and keeps no list it had none of', () => {
+    const held = { courses: [kept], rounds: [], outings: [] };
+    expect(followRemovals(held, [{ removed: 'dup', kept: null, kept_was: null, removed_was: null }], [])).toBe(held);
+    const after = followRemovals({ courses: [removed, kept], rounds: [], outings: [] }, [{ removed: 'dup', kept: null, kept_was: null, removed_was: null }], []);
+    expect(after).toEqual({ courses: [kept], rounds: [], outings: [] });
+  });
+
+  it('reads a merge with no versions recorded as both courses on their first', () => {
+    const held = { courses: [removed, { ...kept, version: 1 }], rounds: [round('playing', 'dup', 'active'), round('kept-playing', 'keep', 'active', 1)], outings: [] };
+    const after = followRemovals(held, [{ ...merged, kept_was: null, removed_was: null }], []);
+    expect(after.rounds.map((r) => [r.id, r.courseVersion])).toEqual([
+      ['playing', 2],
+      ['kept-playing', 3],
+    ]);
+    expect(after).not.toHaveProperty('hiddenCourses');
+  });
+
+  it('moves rounds to a kept course neither the phone nor the library has yet', () => {
+    const held = { courses: [], rounds: [round('offline', 'dup', 'completed', 1)], outings: [] };
+    const after = followRemovals(held, [merged], []);
+    expect(after.courses).toEqual([]);
+    expect(after.rounds.map((r) => [r.courseId, r.courseVersion])).toEqual([['keep', 2]]);
+  });
+
+  it("puts the golfer's note before the organiser's on the same hole of the kept course", () => {
+    const organisers = { number: 3, text: 'Lay up.', by: 'organiser' };
+    const held = { courses: [{ ...kept, notes: [organisers] }, { ...removed, notes: [{ number: 3, text: 'Wind off the lake.' }] }], rounds: [], outings: [] };
+    expect(followRemovals(held, [merged], []).courses[0].notes).toEqual([{ number: 3, text: 'Wind off the lake.' }, organisers]);
+  });
+
   it('changes nothing the second time, or when nothing on the phone was removed', () => {
     const held = { courses: [removed], rounds: [round('playing', 'dup', 'active', 2)], outings: [outing] };
     const once = followRemovals(held, [merged], [kept]);

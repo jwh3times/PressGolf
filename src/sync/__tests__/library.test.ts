@@ -1,5 +1,5 @@
 import { makeTestCourse } from '../../domain/__tests__/helpers';
-import { fetchLibraryCourse, searchLibrary } from '../library';
+import { deleteLibraryCourse, fetchLibraryCourse, mergeLibraryCourses, searchLibrary } from '../library';
 import { pullLibraryCourses } from '../remote';
 import { emptySnapshot, toRows } from '../rows';
 import { getSupabase } from '../supabase';
@@ -17,6 +17,32 @@ function client(result: { data?: unknown; error?: { message: string } | null }) 
 }
 
 beforeEach(() => jest.clearAllMocks());
+
+describe('the admin deletes and merges library courses (#382)', () => {
+  it('asks the server to delete a course, and passes on its refusal', async () => {
+    const fake = client({ error: null });
+    await expect(deleteLibraryCourse('c1')).resolves.toBeUndefined();
+    expect(fake.rpc).toHaveBeenCalledWith('delete_course', { target: 'c1' });
+
+    client({ error: { message: "Rounds are played on this course, so it can't be deleted." } });
+    await expect(deleteLibraryCourse('c1')).rejects.toThrow("Rounds are played on this course, so it can't be deleted.");
+  });
+
+  it('asks the server to merge one course into another, and passes on its refusal', async () => {
+    const fake = client({ error: null });
+    await expect(mergeLibraryCourses('dup', 'keep')).resolves.toBeUndefined();
+    expect(fake.rpc).toHaveBeenCalledWith('merge_courses', { remove_id: 'dup', keep_id: 'keep' });
+
+    client({ error: { message: 'Only the admin merges courses.' } });
+    await expect(mergeLibraryCourses('dup', 'keep')).rejects.toThrow('Only the admin merges courses.');
+  });
+
+  it('says so when the build has no server', async () => {
+    mockGetSupabase.mockReturnValue(null);
+    await expect(deleteLibraryCourse('c1')).rejects.toThrow('This build has no server configured.');
+    await expect(mergeLibraryCourses('dup', 'keep')).rejects.toThrow('This build has no server configured.');
+  });
+});
 
 describe('the course library, searched (#383)', () => {
   it('asks the server with where the phone is, and reads back each match', async () => {

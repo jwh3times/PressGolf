@@ -655,6 +655,26 @@ describe('courses the admin removed (#382)', () => {
     expect(mockMergeShared.mock.calls.at(-1)?.[0].courses.map((c) => c.id)).not.toContain(course.id);
   });
 
+  it("doesn't carry on once sync has gone off while it read the removals or the kept course", async () => {
+    let read!: (removals: typeof merged) => void;
+    mockPullRemovals.mockImplementationOnce(() => new Promise((resolve) => (read = resolve)));
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await view.rerender({ ...input, enabled: false });
+    await act(async () => read(merged));
+    expect(mockPullLibrary).not.toHaveBeenCalled();
+
+    let pulled!: (rows: typeof library) => void;
+    mockPullRemovals.mockResolvedValue(merged);
+    mockPullLibrary.mockImplementationOnce(() => new Promise((resolve) => (pulled = resolve)));
+    await view.rerender(input);
+    await waitFor(() => expect(mockPullLibrary).toHaveBeenCalled());
+    await view.rerender({ ...input, enabled: false });
+    await act(async () => pulled(library));
+    expect(input.onCourseRemovals).not.toHaveBeenCalled();
+    expect(mockReconcile).not.toHaveBeenCalled();
+  });
+
   it('pulls nothing from the library when the phone already holds the kept course, and leaves a phone nothing was removed from alone', async () => {
     mockPullRemovals.mockResolvedValue([{ removed: 'not-on-this-phone', kept: course.id, kept_was: 9, removed_was: 1 }]);
     const input = options();

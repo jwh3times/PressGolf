@@ -89,6 +89,69 @@ it('merges a duplicate into the entry the admin keeps, after naming both', async
   expect(await screen.findByText('Merged Cedar Ridge GC into Cedar Ridge.')).toBeOnTheScreen();
 });
 
+it('says when the search fails or finds nothing, and names a course with no tees', async () => {
+  storeWith(true);
+  (searchLibrary as jest.Mock)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce('no reason')
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([{ ...duplicate, tees: [] }]);
+  const user = userEvent.setup();
+  await render(<CourseLibraryScreen />);
+  const field = screen.getByLabelText('Course name');
+  await user.type(field, 'ce');
+  expect(screen.getByText('Looking…')).toBeOnTheScreen();
+  expect(await screen.findByText('offline')).toBeOnTheScreen();
+  await user.type(field, 'd');
+  expect(await screen.findByText('Could not reach the server.')).toBeOnTheScreen();
+  await user.type(field, 'a');
+  expect(await screen.findByText('No course in the library has that name.')).toBeOnTheScreen();
+  await user.type(field, 'r');
+  expect(await screen.findByRole('button', { name: 'Delete Cedar Ridge GC, No tees yet' })).toBeOnTheScreen();
+});
+
+it('clears what it last did once the admin searches again, and goes back', async () => {
+  storeWith(true);
+  const user = userEvent.setup();
+  await render(<CourseLibraryScreen />);
+  await user.type(screen.getByLabelText('Course name'), 'cedar');
+  await user.press(await screen.findByRole('button', { name: 'Delete Cedar Ridge GC, White' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(deleteLibraryCourse).not.toHaveBeenCalled();
+
+  await user.type(screen.getByLabelText('Course name'), 'cedar');
+  await user.press(await screen.findByRole('button', { name: 'Delete Cedar Ridge GC, White' }));
+  await user.press(screen.getByRole('button', { name: 'Delete Cedar Ridge GC' }));
+  expect(await screen.findByText('Deleted Cedar Ridge GC.')).toBeOnTheScreen();
+  await user.type(screen.getByLabelText('Course name'), 'p');
+  expect(screen.queryByText('Deleted Cedar Ridge GC.')).toBeNull();
+
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it('lets someone who is not the admin go back', async () => {
+  storeWith(false);
+  await render(<CourseLibraryScreen />);
+  await userEvent.setup().press(screen.getByRole('button', { name: 'Back' }));
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it("shows the server's refusal of a merge and keeps the question open", async () => {
+  storeWith(true);
+  (mergeLibraryCourses as jest.Mock).mockRejectedValue(new Error('Only the admin merges courses.'));
+  const user = userEvent.setup();
+  await render(<CourseLibraryScreen />);
+  await user.type(screen.getByLabelText('Course name'), 'cedar');
+  await user.press(await screen.findByRole('button', { name: 'Merge Cedar Ridge GC, White' }));
+  await user.type(screen.getByLabelText('Course to keep'), 'cedar');
+  await user.press(await screen.findByRole('button', { name: 'Keep Cedar Ridge, White, Blue' }));
+  await user.press(screen.getByRole('button', { name: 'Merge into Cedar Ridge' }));
+
+  expect(await screen.findByText('Only the admin merges courses.')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Merge into Cedar Ridge' })).toBeOnTheScreen();
+});
+
 it('backs out of a merge without changing anything', async () => {
   storeWith(true);
   const user = userEvent.setup();
