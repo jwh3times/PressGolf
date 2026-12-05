@@ -68,9 +68,9 @@ export async function pullSnapshot(): Promise<Snapshot> {
     // against, and a guest's scores are owned by the guest — pulling them here
     // would let one phone delete another's card the moment it fell behind.
     const rows = await selectAll(supabase, table, conflictTarget(table), (query) => query.eq('owner_id', ownerId));
-    // Its own, every one: the phone keeps no creator on a course of its own (#381). Copies,
-    // so the rows as read are left as they were.
-    const kept = table === 'courses' ? rows.map(({ owner_id: _own, ...row }) => row) : rows;
+    // Its own, every one: the phone keeps no creator on a course of its own (#381), nor an
+    // organiser on a round of its own (#379). Copies, so the rows as read are left as they were.
+    const kept = table === 'courses' || table === 'rounds' ? rows.map(({ owner_id: _own, ...row }) => row) : rows;
     (snapshot[table] as unknown as Record<string, unknown>[]).push(...kept);
   }
   return snapshot;

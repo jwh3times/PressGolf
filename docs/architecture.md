@@ -78,6 +78,21 @@ greens, map and notes change in place. Choosing a tee added since a round starte
 moves that round, if it hasn't been posted, to the course's current version
 (`forTee`), with every change made since.
 
+<a id="moving-a-round-to-the-newest-version"></a>**Moving a round to the newest version** (#379).
+The Format tab tells the organiser of a round being played on an earlier version
+that the course has changed, and offers to move it, as when a stroke-index fix is
+approved mid-round. `toNewestVersion` moves the round, and every other group of its
+outing still being played, since an outing's field pots read one version for the
+whole day. It refuses when a group of the day was posted on an earlier version, or a
+tee the day plays from has left the course, and the tab says which. Pops stay as
+stored until the organiser recalculates them. Whose a round is comes from its row's
+`owner_id` (`Round.organiser`, absent on a round of this account's own, as
+`Course.createdBy` is), so a guest's
+phone shows only which version the round plays. A posted or abandoned round never
+moves, and the server refuses changing a posted round's `course_version`
+(`posted_round_keeps_its_version`). Reopening one from History makes it a round being
+played again, which can move.
+
 <a id="suggestions"></a>**Changes to someone else's course** (#381). Only a course's
 creator writes its rows. On anyone else's phone the course editor collects edits in
 a draft (`courseDraft` in `AppStore`), not kept between launches, and sends it
@@ -971,8 +986,9 @@ A phone can hold a player the organiser removed before leaving, since a merge on
 adds a group it doesn't have, and no notice names one. Player ids are global on the
 server, so `applyMoveNotices` builds each a new one from that guest's new group. A
 tee she removed is gone from the library's copy of the course, which replaces the
-phone's; a round that named it still does, until course versions (#377) keep a
-round's tees.
+phone's; a round that named it still plays it from its
+[course version](#course-versions), unless it was saved before versions or its
+version isn't on the phone.
 
 A phone that applied the notices may hold a copy the server doesn't have, or the
 other way round. `toRows` settles it either way: a phone-only group goes up once a

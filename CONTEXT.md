@@ -57,7 +57,7 @@ Every course in Press, which any golfer can search to find the one they are play
 _Avoid_: shared course database, catalogue, directory, published courses
 
 **Course version**:
-A course as it stood between two changes to it. A round is played on one course version and keeps it when the course changes; older versions are kept in an archive.
+A course as it stood between two changes to it. A round is played on one course version and keeps it when the course changes; older versions are kept in an archive. Its organiser can move a round that hasn't been posted onto the newest version; a posted round's version never changes.
 _Avoid_: snapshot, copy, revision
 
 **Suggestion**:
@@ -73,7 +73,7 @@ One tee's hole-by-hole par, stroke index and yards. Slope and rating belong to t
 _Avoid_: card (a round's scorecard), scorecard
 
 **Organiser**:
-The account that created an outing and shares it by its code; owns the outing's group and rounds, but not its course.
+The account that created an outing and shares it by its code; owns the outing's group and rounds, but not its course. Of a round with no outing, the account that started it.
 _Avoid_: host, owner (owner is any row's account)
 
 **Guest**:

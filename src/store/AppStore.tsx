@@ -14,7 +14,7 @@ import { withClub } from '../domain/bag';
 import { hitFields, inBag, withHit } from '../domain/marks';
 import { trackedShots } from '../domain/tracked-shots';
 import { withNote } from '../domain/course-map';
-import { asPlayed, forTee, withScoringChange } from '../domain/course-version';
+import { asPlayed, forTee, toNewestVersion, withScoringChange } from '../domain/course-version';
 import { courseChanges } from '../domain/course-changes';
 import { canSave, edited, type CourseDraft, type SourceMarks } from '../domain/course-draft';
 import { editCourse, isAdmin as readIsAdmin, type EditResult } from '../sync/suggestions';
@@ -292,6 +292,18 @@ export interface AppStore extends AppState {
   setRoundTee(teeId: TeeId): void;
   /** A player on the round's own tee needs no entry, so choosing it clears theirs. */
   setPlayerTee(playerId: PlayerId, teeId: TeeId): void;
+  /**
+   * Whether this account organises a round: one it started, or one only on this phone.
+   * A guest's phone holds the organiser's rounds, which only the organiser changes (#379).
+   */
+  organisesRound(roundId: RoundId): boolean;
+  /**
+   * Moves a round that hasn't been posted onto its course's newest version (#379), and
+   * every other group of its outing still being played, so the day's pots read one card.
+   * Pops stay as they are until recalculated. Nothing for a posted or abandoned round, one
+   * this account doesn't organise, or one whose day can't move (`toNewestVersion`).
+   */
+  moveToNewestVersion(roundId: RoundId): void;
 }
 
 const EMPTY_STATE: AppState = {
@@ -474,6 +486,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [drafts, setDrafts] = useState<Record<string, Course>>({});
   const owns = useCallback(
     (course: Course | undefined) => !course || course.createdBy === undefined || course.createdBy === auth.userId,
+    [auth.userId],
+  );
+  const organises = useCallback(
+    (round: Round) => round.organiser === undefined || round.organiser === auth.userId,
     [auth.userId],
   );
   // A new course before it's saved (#383). In memory too: leaving without saving makes nothing.
@@ -1219,8 +1235,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         }),
       setRoundPlayers: (playerIds) =>
         patchRound((r) => reconcileRound({ ...r, playerIds }, course?.tees[0]?.holes.length ?? 18)),
+      organisesRound: (roundId) => {
+        const held = state.rounds.find((r) => r.id === roundId);
+        return held != null && organises(held);
+      },
+      moveToNewestVersion: (roundId) =>
+        commit((prev) => {
+          const moving = prev.rounds.find((r) => r.id === roundId);
+          const itsCourse = moving && prev.courses.find((c) => c.id === moving.courseId);
+          if (!moving || !itsCourse || !organises(moving)) return prev;
+          const move = toNewestVersion(prev.rounds, moving, itsCourse);
+          return move && 'rounds' in move ? { ...prev, rounds: move.rounds } : prev;
+        }),
     };
-  }, [state, sync, commit, changeCourse, owns, admin, syncEnabled, drafts, newCourse, heldCourse, scanNoticeSeen, scansLeft, setDemoMode, signOut]);
+  }, [state, sync, commit, changeCourse, owns, organises, admin, syncEnabled, drafts, newCourse, heldCourse, scanNoticeSeen, scansLeft, setDemoMode, signOut]);
 
   // Keep the demo/live preference and the active pointers in sync on disk.
   const { activeRoundId } = store;

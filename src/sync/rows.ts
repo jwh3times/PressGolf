@@ -199,6 +199,8 @@ export interface RoundRow {
   course_version?: number | null;
   started_at: number;
   completed_at: number | null;
+  /** Whose it is, on a row read from the server (#379): its organiser. The phone never sends one: a push sets it. */
+  owner_id?: string | null;
 }
 
 export interface RoundPlayerRow {
@@ -974,6 +976,7 @@ export function fromRows(snapshot: Snapshot): Documents {
       entry: row.entry ?? 'live',
       teeId: row.tee_id ?? null,
       ...(row.course_version != null ? { courseVersion: row.course_version } : {}),
+      ...(row.owner_id !== undefined ? { organiser: row.owner_id } : {}),
       playerTees,
       startedAt: row.started_at,
       completedAt: row.completed_at,

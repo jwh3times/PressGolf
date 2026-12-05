@@ -51,6 +51,41 @@ export function forTee(round: Round, course: Course, teeId: string): Round {
   return { ...round, courseVersion: currentVersion(course) };
 }
 
+/** Whether `round` is being played on an earlier version of its course than the current one (#379). */
+function playsEarlierVersion(round: Round, course: Course): boolean {
+  return round.status === 'active' && roundVersion(round, course) < currentVersion(course);
+}
+
+/**
+ * Why a round playing an earlier version can't move onto the newest (#379): a tee one
+ * of its day's groups plays from has gone from the course, or a group of its day was
+ * posted on an earlier version, whose pots would then read two cards.
+ */
+export type StuckReason = 'tee gone' | 'group posted';
+
+/** Moving a round, with the rest of its day, onto the newest version of its course. */
+export type VersionMove = { version: number; rounds: Round[] } | { stuck: StuckReason };
+
+/**
+ * `rounds` with `round` on its course's current version (#379), and every other group
+ * of its outing too, so the day's pots read one card. Pops stay as they are until
+ * someone recalculates them. Null when `round` isn't playing an earlier version; a
+ * posted or abandoned round never moves.
+ */
+export function toNewestVersion(rounds: Round[], round: Round, course: Course): VersionMove | null {
+  if (!playsEarlierVersion(round, course)) return null;
+  const day = round.outingId == null ? [round] : rounds.filter((r) => r.outingId === round.outingId);
+  const version = currentVersion(course);
+  if (day.some((r) => r.status !== 'active' && roundVersion(r, course) < version)) return { stuck: 'group posted' };
+  const moving = new Set(day.filter((r) => playsEarlierVersion(r, course)).map((r) => r.id));
+  const used = day
+    .filter((r) => moving.has(r.id))
+    .flatMap((r) => [r.teeId, ...Object.values(r.playerTees)])
+    .filter((id): id is string => id != null);
+  if (!used.every((id) => course.tees.some((t) => t.id === id))) return { stuck: 'tee gone' };
+  return { version, rounds: rounds.map((r) => (moving.has(r.id) ? { ...r, courseVersion: version } : r)) };
+}
+
 /** What a round's score reads from the course, comparable as one value. */
 function scoringState(tees: Tee[]): string {
   return JSON.stringify(
