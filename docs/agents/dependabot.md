@@ -88,10 +88,11 @@ review covers a grouped PR:
   not update (`.github/dependabot.yml` covers only the root npm manifest and the workflows).
   `scripts/edge-function-pins.test.mjs` fails the `test:scripts` step until every one matches the
   version `package-lock.json` resolves, so every supabase-js bump, a patch or minor included, needs
-  the pins moved on its branch (#363, #429). Moving them changes `supabase/functions`, a `--source`
-  of the changelog step, so the same commit adds an entry under `## [Unreleased]` in `CHANGELOG.md`
-  (the cut-on-line scheme, `docs/agents/releases.md`; this repository has no `changelog.d/`
-  fragments). `supabase/functions/read-scorecard/model.ts` pins
+  the pins moved on its branch and the functions type-checked (Playbook; #363, #429). Moving them
+  changes `supabase/functions`, a `--source` of the changelog step, so the same commit adds an
+  entry under `## [Unreleased]` in `CHANGELOG.md` (the cut-on-line scheme,
+  `docs/agents/releases.md`; this repository has no `changelog.d/` fragments).
+  `supabase/functions/read-scorecard/model.ts` pins
   `npm:@anthropic-ai/sdk@<version>`, which nothing checks or moves: no Dependabot PR touches it, and
   it moves by hand (#384).
 - The `uses:` comments and `with:` inputs in `ci.yml`, `native-e2e.yml` and `prepare-release.yml`.
@@ -173,9 +174,13 @@ review covers a grouped PR:
   `supabase/functions/delete-account/index.ts` and `supabase/functions/read-scorecard/index.ts` to
   the lockfile's version, and add a `### Changed` entry under `## [Unreleased]` in `CHANGELOG.md`
   naming the new version (the changelog step reads `supabase/functions`; Grounding facts). A patch
-  or minor needs it too (#363, #429). For a major, also read the migration guide, check
-  `src/sync/` (the client and the sync calls), and run `npm run test:coverage`; the integration
-  tests run in CI's sync job.
+  or minor needs it too (#363, #429). The fix's gate, run before it is pushed: type-check each
+  function with Deno 2, using the commands in
+  [development § Edge Functions](../development.md#edge-functions). It catches a function's use of
+  a supabase-js API the new version changed, which the pin test cannot see, and CI does not run it;
+  without Deno 2 on this machine, the push report says it did not run. For a major, also read the
+  migration guide, check `src/sync/` (the client and the sync calls), and run
+  `npm run test:coverage`; the integration tests run in CI's sync job.
 - **Supabase CLI (`supabase`) major:** read the release notes for every flag the `migrate` job
   (`db push --yes --remote=…`, `functions deploy "$function" --yes --remote=… --use-api` for each
   function), the
