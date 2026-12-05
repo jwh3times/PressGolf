@@ -86,6 +86,6 @@ and what has gone wrong.
 
 ## Deploys
 
-- `check: Apply migrations to Supabase`, on the merge commit: CI's `migrate` job, which runs once
-  a push to `main` passes the other jobs, pushes pending migrations and deploys the Edge Functions
-  ([Testing and CI](../testing-and-ci.md#pull-request-ci)).
+- `check: Apply migrations to Supabase`, on the merge commit: CI's `migrate` job, which runs on a
+  push to `main` once the jobs it needs pass, pushes pending migrations and deploys the Edge
+  Functions ([Testing and CI](../testing-and-ci.md#pull-request-ci)).

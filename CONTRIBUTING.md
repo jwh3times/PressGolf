@@ -28,7 +28,8 @@ npx expo-doctor
 
 [Testing and CI § Local checks](docs/testing-and-ci.md#local-checks) lists the
 changes that also run the script and agent checks, the docs check, the Edge
-Function type-check and the integration tests, with their commands.
+Function type-check, the integration tests and the web UI suite, with their
+commands.
 
 Add tests with behavior changes. New executable lines must meet the 90% patch
 coverage gate, and total coverage must remain above the thresholds in
