@@ -10,6 +10,16 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ## [Unreleased]
 
+### Added
+
+- When a course changes while a round is being played on it, as when a stroke-index fix is
+  approved mid-round, the Format tab says so, and the round's organiser can move it onto the
+  course as it is now. The round then settles from the new card; pops stay as they were until
+  recalculated. In an outing every group still playing moves together, so the day's pots read
+  one card, and the tab says why when the day can't move. A guest sees which version the round
+  plays. A posted round never moves, and the server refuses to change the version it was posted
+  on (#379).
+
 ### Changed
 
 - The account-deletion and scorecard-reading services now run supabase-js 2.120.0, the version the

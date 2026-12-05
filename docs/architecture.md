@@ -985,8 +985,9 @@ A phone can hold a player the organiser removed before leaving, since a merge on
 adds a group it doesn't have, and no notice names one. Player ids are global on the
 server, so `applyMoveNotices` builds each a new one from that guest's new group. A
 tee she removed is gone from the library's copy of the course, which replaces the
-phone's; a round that named it still does, until course versions (#377) keep a
-round's tees.
+phone's; a round that named it still plays it from its
+[course version](#course-versions), unless it was saved before versions or its
+version isn't on the phone.
 
 A phone that applied the notices may hold a copy the server doesn't have, or the
 other way round. `toRows` settles it either way: a phone-only group goes up once a

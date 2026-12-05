@@ -31,8 +31,8 @@ maintain parallel release branches yet.
   not hole notes), and only a course's creator writes it. Anyone else changes a
   course only through the `edit_course` function, which fills gaps and keeps the
   rest as a suggestion that only the admin (a row in `admins`, written by the
-  service role alone) approves or declines. CI exercises 163 isolation and
-  write-boundary assertions against Postgres 16 (November 2026).
+  service role alone) approves or declines. CI exercises 168 isolation and
+  write-boundary assertions against Postgres 16 (December 2026).
 - Demo and live data use different storage namespaces, and demo data is never
   uploaded.
 - `EXPO_PUBLIC_SUPABASE_URL` and the Supabase publishable/legacy anon key are

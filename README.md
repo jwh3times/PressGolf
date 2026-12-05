@@ -131,8 +131,8 @@ As of October 2026:
   Supabase stack (real auth, API, row-level security, realtime and the
   account-deletion function) with two accounts that must stay apart.
 - CI exports production Metro bundles for Android and iOS and verifies every
-  database migration plus 163 row-level-security assertions against Postgres 16
-  (November 2026).
+  database migration plus 168 row-level-security assertions against Postgres 16
+  (December 2026).
 - A scheduled and manually runnable Maestro workflow builds release apps for
   both platforms and completes a demo round through scoring, settlement, and
   posting to the ledger on an Android emulator and iOS simulator.
@@ -193,11 +193,12 @@ As of October 2026:
   take a tee off it. Suggestions and the admin's review have been checked in Jest
   and against a local stack, not on a phone.
   A round keeps the course version it started on, so a par or slope corrected
-  mid-round reaches only rounds started afterwards; only choosing a tee added since
-  moves it to the newest
-  ([#379](https://github.com/jwh3times/PressGolf/issues/379)). The course library
-  and its versions have been checked in Jest and against a local stack, not on a
-  phone.
+  mid-round reaches it only when its organiser moves it to the newest version from
+  the Format tab, with every group of its outing still being played, or chooses a
+  tee added since ([#379](https://github.com/jwh3times/PressGolf/issues/379)). A
+  day can't move once one of its groups is posted, and pops stay as they were
+  until recalculated. The course library and its versions have been checked in
+  Jest and against a local stack, not on a phone.
 - Web is a preview target. Native `Alert` confirmations do not provide the full
   workflow in a browser, and the native date picker for a card's Played-on
   date does not render there, so a card entered on web is dated today.
