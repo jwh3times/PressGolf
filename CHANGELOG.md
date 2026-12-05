@@ -28,6 +28,14 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   kept course hadn't placed. A golfer's phone swaps the removed course for the kept one at its
   next sync. A deleted course a round on that phone was still on stays there for the round,
   which no longer syncs.
+- **Import from OpenStreetMap** now reads each mapped hole's par and stroke index too, for the
+  tee you pick, and lists what would change before anything does (#386). A course you're typing
+  in gets a **Fill par and stroke index from OpenStreetMap** button: the values it fills are
+  marked as from OpenStreetMap until you check them, and a hole whose index the map gives to
+  another hole is left blank for you to type. On a course already in the library nothing is
+  overwritten: on one someone else added, the differences join the changes you send as one
+  suggestion; on one you added, you can use them. A tag that's missing or out of range is left
+  blank, never guessed.
 
 ### Changed
 

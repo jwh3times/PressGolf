@@ -2,8 +2,8 @@
  * A draft course (#383): a new course in the course editor before the golfer saves it.
  *
  * Every way of creating a course ends here: typing it in, a scan of the scorecard
- * (#385), and later OpenStreetMap or an online lookup. A value one of those filled
- * carries a mark of where it came from until the golfer confirms it, by changing it or
+ * (#385), OpenStreetMap's par and stroke index (#386), and later an online lookup. A
+ * value one of those filled carries a mark of where it came from until the golfer confirms it, by changing it or
  * by saying the lot is right. A value a source couldn't give stays blank: a draft's
  * par, stroke index or yards of 0 is a blank, and so is an empty tee name. Nothing in a
  * draft reaches the course library until it's saved, and it can't be saved with a
@@ -90,6 +90,69 @@ export function canSave(draft: CourseDraft): boolean {
 export function describePlace(location: LatLng | null | undefined): string {
   if (!location) return 'No location yet.';
   return `At ${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}.`;
+}
+
+/** One hole as a source gives it: null where it has nothing (#386). */
+export interface TeeCardHole {
+  number: number;
+  par: number | null;
+  strokeIndex: number | null;
+}
+
+/** The fields of the tee `teeId` that a tee card has a value for. */
+function teeCardFields(teeId: string, card: TeeCardHole[]): string[] {
+  return card.flatMap((hole) => [
+    ...(hole.par === null ? [] : [holeField(teeId, hole.number, 'par')]),
+    ...(hole.strokeIndex === null ? [] : [holeField(teeId, hole.number, 'strokeIndex')]),
+  ]);
+}
+
+/**
+ * `course` with a card's par and stroke index on one tee (#386). OpenStreetMap has one
+ * of each per hole, not per tee, so the golfer says which tee it is. A hole the card
+ * has nothing for stays as it was, and so does every other tee.
+ */
+export function withTeeCard(course: Course, teeId: string, card: TeeCardHole[]): Course {
+  return {
+    ...course,
+    tees: course.tees.map((tee) => {
+      if (tee.id !== teeId) return tee;
+      const holes = tee.holes.map((hole) => {
+        const given = card.find((h) => h.number === hole.number);
+        if (!given) return hole;
+        return { ...hole, par: given.par ?? hole.par, strokeIndex: given.strokeIndex ?? hole.strokeIndex };
+      });
+      return { ...tee, holes };
+    }),
+  };
+}
+
+/**
+ * A new course with a card's par and stroke index on one tee, each value it gave marked
+ * as from OpenStreetMap until the golfer confirms it (#386). A typed-in course starts
+ * with a guess for every hole, so the card replaces what it has a value for; the marks
+ * show the golfer which values those are.
+ */
+export function draftWithTeeCard(draft: CourseDraft, teeId: string, card: TeeCardHole[]): CourseDraft {
+  if (!draft.course.tees.some((tee) => tee.id === teeId)) return draft;
+  const marks = { ...draft.marks };
+  for (const field of teeCardFields(teeId, card)) marks[field] = 'osm';
+  // A hole the map has no index for keeps its own, unless the map gave that index to
+  // another hole: then it's blank, for the golfer to type, rather than a repeat.
+  const given = new Set(card.flatMap((hole) => (hole.strokeIndex === null ? [] : [hole.strokeIndex])));
+  const filled = withTeeCard(draft.course, teeId, card);
+  const course = {
+    ...filled,
+    tees: filled.tees.map((tee) => {
+      if (tee.id !== teeId) return tee;
+      const holes = tee.holes.map((hole) => {
+        const mapped = card.some((h) => h.number === hole.number && h.strokeIndex !== null);
+        return !mapped && given.has(hole.strokeIndex) ? { ...hole, strokeIndex: 0 } : hole;
+      });
+      return { ...tee, holes };
+    }),
+  };
+  return { course, marks };
 }
 
 /** The tees a scorecard scan read, as the server checked them (#384): null for anything it couldn't read. */

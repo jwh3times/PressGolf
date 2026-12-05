@@ -148,7 +148,8 @@ keeps only the middle. The course owner's marks sync, and every signed-in accoun
 reads them from the [course library](#the-course-library), as it reads the card.
 
 The course editor's **Import from OpenStreetMap** (`src/app/greens.tsx`)
-fills in the greens and the course map from OpenStreetMap. About half of US courses are mapped well enough
+fills in the greens and the course map from OpenStreetMap, and offers its
+[par and stroke index](#par-and-stroke-index-from-openstreetmap). About half of US courses are mapped well enough
 (checked 2026-10-14: 85 of 194 in Oregon, 199 of 445 in North Carolina, had at
 least nine numbered holes and nine greens). Two public OpenStreetMap services
 are called, only when someone taps (`src/osm/client.ts`):
@@ -180,6 +181,23 @@ for credit wherever its data shows, so the search screen says "© OpenStreetMap
 contributors" and links to its copyright page, and a yardage read from an
 imported green says "© OpenStreetMap", the short form its attribution
 guidelines accept, as a link to the same page.
+
+<a id="par-and-stroke-index-from-openstreetmap"></a>**Par and stroke index**
+(#386). `teeCardFromOsm` (`src/osm/tee-card.ts`) reads them from the same
+Overpass reply: a hole line's `par` tag (3 to 6) and its `handicap` tag, the
+stroke index (1 to the hole count). A tag that is missing, not a whole number
+or out of range leaves that value blank, and so does a hole two lines claim.
+The map has one of each per hole, not per tee, so the import screen lists what
+would change on the tee the golfer picks (`withTeeCard`,
+`src/domain/course-draft.ts`), and says so when the map has none. It never
+overwrites an existing course: on someone else's course **Suggest these
+changes** adds the differences to the editor's unsent changes, sent as one
+[suggestion](#suggestions), and on a course the golfer added **Use these
+changes** applies them. On [a new course](#a-new-course) the import is the
+editor's **Fill par and stroke index from OpenStreetMap**, and takes only these:
+**Fill them in** puts them in the draft (`draftWithTeeCard`), each value marked
+as from OpenStreetMap, and blanks a hole's stroke index that the map gave
+another hole. Its greens and course map come once it's saved.
 
 ### Course map
 
@@ -805,7 +823,8 @@ editor shows a blank par and stroke index as `—` and an unnamed tee's chip as
 the server doesn't. A value a source filled (a scorecard scan, OpenStreetMap or an
 online lookup) carries a source mark, by field (`SourceMarks`), until the golfer
 changes it (`edited`) or says they're all right, and saving counts as checking them.
-Only the scan fills a draft so far. Greens and the course map come once the course is
+Only the scan and OpenStreetMap's
+[par and stroke index](#par-and-stroke-index-from-openstreetmap) fill a draft so far. Greens and the course map come once the course is
 saved.
 
 <a id="scanning-a-scorecard"></a>**Scanning a scorecard** (#385). On a phone, the
@@ -1186,7 +1205,8 @@ src/
   domain/           types, constructors, formats, and settlement engine
   hooks/            hooks screens share: large text, live location, one-off
                     positions, the abandon-round prompt, and the document scanner
-  osm/              OpenStreetMap course search, greens and course-map import
+  osm/              OpenStreetMap course search, and the import of greens, the
+                    course map, and par and stroke index
   store/            application state and AsyncStorage persistence
   sync/             row translation, snapshot sync, and staged mutation sync
   theme/            themes (every colour), the provider and hooks that read them,

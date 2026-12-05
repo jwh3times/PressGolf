@@ -242,6 +242,19 @@ substitute for assistive-technology use on both platforms.
   The scanner itself is the phone's own (VisionKit, or Google's on Android).
   The web build offers no scan, and none of it has been tried with VoiceOver or
   TalkBack or at the largest text size.
+- Par and stroke index from OpenStreetMap (#386) are text and named buttons. On
+  the import screen, what the map has and each change it would make are lines of
+  text saying from what to what ("White tee, hole 3 par: 4 → 3"), a stroke index
+  left for the golfer reading "→ blank". A course with more than one tee shows
+  its tees as chips named for the tee ("Red tee"), read as selected or not (the course
+  editor's chips, now one `TeeChips` component). **Fill them in**, **Suggest
+  these 2 changes** and **Use these 2 changes** name what they do, and the
+  new-course editor's way in is a named button, **Fill par and stroke index
+  from OpenStreetMap**. A value it filled is marked in words like a scan's
+  ("From OpenStreetMap. Check it against the card."). Jest covers the names and
+  the text (`src/app/__tests__/accessible-controls.test.tsx`). The web suite
+  passes the screen on its way to the course map without checking it, and none
+  of it has been tried with VoiceOver or TalkBack or at the largest text size.
 
 Relevant tests and helpers:
 

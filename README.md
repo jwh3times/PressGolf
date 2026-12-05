@@ -23,7 +23,9 @@ belong to one [course library](docs/architecture.md#the-course-library) that
 every signed-in account reads, and a round can be played on any of them.
 Adding a course starts with a search of the library, nearest first, and one
 that isn't there is typed in, or on a phone read from a scan of its scorecard
-for the golfer to check, with where it is. The
+for the golfer to check, with where it is. Par and stroke index can also come
+from OpenStreetMap where they're mapped, filling in a course being typed in or
+correcting one already in the library (as a suggestion, on someone else's). The
 account that added a course changes it and draws its out-of-bounds lines. Any
 golfer can leave a note of their own on each hole, which the guests of days they
 organise there read too. Anyone else can fill a value nobody set or add a
@@ -200,7 +202,11 @@ As of October 2026:
   someone else added ([#381](https://github.com/jwh3times/PressGolf/issues/381))
   are held on the phone only until the app closes, need signal to send, and can't
   take a tee off it. Suggestions and the admin's review have been checked in Jest
-  and against a local stack, not on a phone.
+  and against a local stack, not on a phone. Par and stroke index from
+  OpenStreetMap ([#386](https://github.com/jwh3times/PressGolf/issues/386)) are
+  there only where mappers tagged a hole's `par` and `handicap`, one of each per
+  hole for whichever tee the golfer picks, and need signal like the rest of the
+  import. They have been checked in Jest, not on a phone.
   A round keeps the course version it started on, so a par or slope corrected
   mid-round reaches it only when its organiser moves it to the newest version from
   the Format tab, with every group of its outing still being played, or chooses a

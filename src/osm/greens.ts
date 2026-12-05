@@ -54,7 +54,8 @@ function projector(origin: OsmPoint) {
 /** Seven decimal places is about a centimetre: all the precision there is. */
 const round = (degrees: number) => Math.round(degrees * 1e7) / 1e7;
 
-function holeNumber(element: OsmElement): number | null {
+/** A hole's number from its `ref` tag, or null for none or a malformed one. */
+export function holeNumber(element: OsmElement): number | null {
   const ref = element.tags?.ref?.trim() ?? '';
   return /^\d{1,2}$/.test(ref) ? Number(ref) : null;
 }

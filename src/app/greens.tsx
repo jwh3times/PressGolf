@@ -4,12 +4,16 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'r
 import { Field } from '../components/Field';
 import { ModalHeader, Screen } from '../components/Screen';
 import { Body, Card, Eyebrow, GhostButton, Mono, PrimaryButton } from '../components/primitives';
+import { TeeChips } from '../components/TeeChips';
+import { courseChanges, describeChange, type CourseChange } from '../domain/course-changes';
+import { draftWithTeeCard, withTeeCard, type CourseDraft } from '../domain/course-draft';
 import { describeFeatures, withImportedFeatures } from '../domain/course-map';
 import { withImported } from '../domain/geo';
-import type { CourseFeature } from '../domain/types';
+import type { Course, CourseFeature } from '../domain/types';
 import { fetchCourseFeatures, findCourses, type CourseMatch } from '../osm/client';
 import { featuresFromOsm } from '../osm/features';
 import { greensFromOsm, type ImportedGreens } from '../osm/greens';
+import { teeCardFromOsm, type OsmTeeCard } from '../osm/tee-card';
 import { useStore } from '../store/AppStore';
 import { makeStyles, useTheme } from '../theme/theme';
 import { fonts } from '../theme/tokens';
@@ -18,15 +22,16 @@ type Step =
   | { kind: 'search' }
   | { kind: 'busy'; doing: string }
   | { kind: 'results'; matches: CourseMatch[] }
-  | { kind: 'preview'; match: CourseMatch; imported: ImportedGreens; features: CourseFeature[] };
+  | { kind: 'preview'; match: CourseMatch; imported: ImportedGreens; features: CourseFeature[]; teeCard: OsmTeeCard };
 
 const holes = (numbers: number[]) => `${numbers.length === 1 ? 'hole' : 'holes'} ${numbers.join(', ')}`;
 
 /**
- * Importing a course from OpenStreetMap: its greens (#8) and its map of
- * hazards, fairways and tees (#125). Search by name, pick the course, see how
- * much of it is mapped, then save. Greens marked on the course and anything
- * drawn in the app are kept; an earlier import is replaced.
+ * Importing a course from OpenStreetMap: its greens (#8), its map of hazards,
+ * fairways and tees (#125), and its par and stroke index (#386). Search by name,
+ * pick the course, see how much of it is mapped, then save. Greens marked on the
+ * course and anything drawn in the app are kept; an earlier import is replaced.
+ * A course being typed in takes only the par and stroke index, until it's saved.
  */
 export default function GreensScreen() {
   const styles = useStyles();
@@ -34,7 +39,10 @@ export default function GreensScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const store = useStore();
   const router = useRouter();
-  const course = store.courses.find((c) => c.id === id);
+  // A course being typed in (#383) takes only par and stroke index: greens come once it's saved.
+  const newCourse = store.newCourse?.course.id === id ? store.newCourse : null;
+  const saved = store.courses.find((c) => c.id === id);
+  const course = newCourse?.course ?? saved;
   const [name, setName] = useState(course?.name ?? '');
   const [step, setStep] = useState<Step>({ kind: 'search' });
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +83,7 @@ export default function GreensScreen() {
           match,
           imported: greensFromOsm(elements, holeCount),
           features: featuresFromOsm(elements, holeCount),
+          teeCard: teeCardFromOsm(elements, holeCount),
         };
       },
       { kind: 'results', matches },
@@ -86,8 +95,9 @@ export default function GreensScreen() {
 
       <Body style={styles.copy}>
         Many courses are mapped on OpenStreetMap, hole by hole, with the outline of every green and the
-        bunkers, water and fairways around it. Press reads the front, middle and back of each green, and
-        the hazards for the hole map. Greens you marked standing on them are kept.
+        bunkers, water and fairways around it. Press reads the front, middle and back of each green, the
+        hazards for the hole map, and each hole’s par and stroke index where they’re mapped. Greens you
+        marked standing on them are kept.
       </Body>
 
       <Field
@@ -133,17 +143,29 @@ export default function GreensScreen() {
       ) : null}
 
       {step.kind === 'preview' ? (
-        <Preview
-          holeCount={holeCount}
-          imported={step.imported}
-          features={step.features}
-          kept={withImported(course.greens, step.imported.greens).kept}
-          onSave={() => {
-            store.setGreens(course.id, withImported(course.greens, step.imported.greens).greens);
-            store.setFeatures(course.id, withImportedFeatures(course.features, step.features));
-            router.back();
-          }}
-        />
+        <>
+          <ParAndIndex
+            // What the editor shows: a course being typed in, or one with the golfer's unsent changes (#381).
+            shown={newCourse?.course ?? store.courseDraft(course.id) ?? course}
+            newCourse={newCourse}
+            teeCard={step.teeCard}
+          />
+          {newCourse ? (
+            <Body style={styles.copy}>Greens and the course map come once the course is saved.</Body>
+          ) : (
+            <Preview
+              holeCount={holeCount}
+              imported={step.imported}
+              features={step.features}
+              kept={withImported(course.greens, step.imported.greens).kept}
+              onSave={() => {
+                store.setGreens(course.id, withImported(course.greens, step.imported.greens).greens);
+                store.setFeatures(course.id, withImportedFeatures(course.features, step.features));
+                router.back();
+              }}
+            />
+          )}
+        </>
       ) : null}
 
       <Pressable
@@ -157,6 +179,78 @@ export default function GreensScreen() {
         </Mono>
       </Pressable>
     </Screen>
+  );
+}
+
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/**
+ * The map's par and stroke index (#386), for the tee the golfer picks: OpenStreetMap has
+ * one of each per hole, not per tee. Either way it lists what would change first. A
+ * course being typed in takes them, marked as from OpenStreetMap until checked. An
+ * existing course is never changed by the import: the golfer adds the differences to the
+ * changes they send, or, on a course they added, uses them.
+ */
+function ParAndIndex({ shown, newCourse, teeCard }: { shown: Course; newCourse: CourseDraft | null; teeCard: OsmTeeCard }) {
+  const styles = useStyles();
+  const store = useStore();
+  const router = useRouter();
+  const [teeId, setTeeId] = useState<string | null>(null);
+  const tee = shown.tees.find((t) => t.id === teeId) ?? shown.tees[0];
+
+  if (teeCard.valuesFound === 0) {
+    return (
+      <Card style={styles.preview}>
+        <Eyebrow>Par and stroke index</Eyebrow>
+        <Body style={styles.copy}>OpenStreetMap has no par or stroke index for this course.</Body>
+      </Card>
+    );
+  }
+
+  const filled = newCourse ? draftWithTeeCard(newCourse, tee.id, teeCard.holes) : null;
+  const after = filled?.course ?? withTeeCard(shown, tee.id, teeCard.holes);
+  const changes = courseChanges(shown, after);
+  const teeName = (id: string) => shown.tees.find((t) => t.id === id)?.name ?? id;
+  // A draft's 0 is a blank (#383): an index the map gave another hole, left for the golfer.
+  const described = (change: CourseChange) =>
+    change.kind === 'hole' && change.to === 0 ? describeChange(change, teeName).replace(/→ 0$/, '→ blank') : describeChange(change, teeName);
+  const pars = teeCard.holes.filter((h) => h.par !== null).length;
+  const indexes = teeCard.holes.filter((h) => h.strokeIndex !== null).length;
+  const owned = !newCourse && store.ownsCourse(shown.id);
+  const these = changes.length === 1 ? 'this change' : `these ${changes.length} changes`;
+
+  return (
+    <Card style={styles.preview}>
+      <Eyebrow>Par and stroke index</Eyebrow>
+      <Body style={styles.copy}>{`OpenStreetMap has par for ${count(pars, 'hole')} and stroke index for ${indexes}.`}</Body>
+      {shown.tees.length > 1 ? <TeeChips tees={shown.tees} chosen={tee.id} onChoose={setTeeId} /> : null}
+      {changes.length === 0 ? (
+        <Body style={styles.copy}>{`The ${tee.name || 'unnamed'} tee’s par and stroke index match OpenStreetMap.`}</Body>
+      ) : (
+        <>
+          <Body style={styles.copy}>
+            {newCourse
+              ? 'Filling them in changes these, each marked as from OpenStreetMap for you to check:'
+              : owned
+                ? 'Where OpenStreetMap differs from the course. Nothing changes unless you use them.'
+                : 'Where OpenStreetMap differs from the course. Suggesting them adds them to the changes you send from the course, as one suggestion.'}
+          </Body>
+          {changes.map((change, i) => (
+            <Body key={i} style={{ lineHeight: 19 }}>
+              {described(change)}
+            </Body>
+          ))}
+          <PrimaryButton
+            label={filled ? 'Fill them in' : `${owned ? 'Use' : 'Suggest'} ${these}`}
+            onPress={() => {
+              if (filled) store.startNewCourse(filled.course, filled.marks);
+              else store.updateCourse(shown.id, { tees: after.tees });
+              router.back();
+            }}
+          />
+        </>
+      )}
+    </Card>
   );
 }
 

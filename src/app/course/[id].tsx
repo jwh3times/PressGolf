@@ -5,7 +5,8 @@ import { CourseSuggestions } from '../../components/CourseSuggestions';
 import { Field } from '../../components/Field';
 import { NewCourseBanner, NewCourseSave } from '../../components/NewCourse';
 import { ModalHeader, Screen } from '../../components/Screen';
-import { Body, Card, CHIP_ROW_GAP, Chip, Eyebrow, GhostButton, StepperButton } from '../../components/primitives';
+import { TeeChips } from '../../components/TeeChips';
+import { Body, Card, Eyebrow, GhostButton, StepperButton } from '../../components/primitives';
 import { courseField, holeField, markOn, SOURCE_NAMES, teeField, type CourseSource, type SourceMarks } from '../../domain/course-draft';
 import { describeFeatures } from '../../domain/course-map';
 import type { Hole, Tee } from '../../domain/types';
@@ -93,18 +94,7 @@ export default function CourseEditorScreen() {
 
       <View style={{ gap: 10 }}>
         <Eyebrow>Tees</Eyebrow>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: CHIP_ROW_GAP }}>
-          {course.tees.map((t) => (
-            <Chip
-              key={t.id}
-              label={t.name || 'Unnamed'}
-              accessibilityLabel={`${t.name || 'Unnamed'} tee`}
-              active={t.id === tee.id}
-              color={colors.accent}
-              onPress={() => setSelectedTeeId(t.id)}
-            />
-          ))}
-        </View>
+        <TeeChips tees={course.tees} chosen={tee.id} onChoose={setSelectedTeeId} />
         {/* Keyed by tee, so switching tees resets the half-typed rating. */}
         <TeeDetails key={tee.id} courseId={course.id} tee={tee} marks={marks} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -121,6 +111,10 @@ export default function CourseEditorScreen() {
           <Body style={{ color: ink.soft, lineHeight: 19 }}>
             Greens and the course map come once the course is saved.
           </Body>
+          <GhostButton
+            label="Fill par and stroke index from OpenStreetMap"
+            onPress={() => router.push({ pathname: '/greens', params: { id: course.id } })}
+          />
         </View>
       ) : (
         <View style={{ gap: 8 }}>

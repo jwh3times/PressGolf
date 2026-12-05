@@ -181,6 +181,7 @@ const actions = {
   // The demo: courses typed in by hand, with no new course in progress (#383).
   libraryOpen: false,
   newCourse: null,
+  startNewCourse: jest.fn(),
   startOuting: jest.fn(),
   setActiveOuting: jest.fn(),
   updateOuting: jest.fn(),
@@ -1964,6 +1965,126 @@ describe('management screen state matrices', () => {
     await user.press(screen.getByRole('button', { name: 'Goat Track' }));
     expect(screen.getByText('OpenStreetMap is slow right now. Still trying…')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+  });
+
+  describe('par and stroke index from OpenStreetMap (#386)', () => {
+    const match = { osmType: 'way' as const, osmId: 35679036, name: 'Torrey Pines South Course', place: 'San Diego, California', center: null };
+    // The recorded holes 3 and 8 carry par 3; a mapper with the tee card added their stroke indexes.
+    const mapped = torrey.elements.map((element) =>
+      element.tags?.golf === 'hole' ? { ...element, tags: { ...element.tags, handicap: element.tags.ref === '3' ? '15' : '7' } } : element,
+    );
+    const holesOf = (strokeIndex: (number: number) => number) =>
+      course.tees[0].holes.map((h) => ({ ...h, par: 4, strokeIndex: strokeIndex(h.number) }));
+    const twoTees = {
+      ...course,
+      tees: [
+        { id: 'white', name: 'White', slope: null, rating: null, holes: holesOf((n) => n) },
+        // The ladies' row has its own indexes; hole 3 is already 15 there.
+        { id: 'red', name: 'Red', slope: null, rating: null, holes: holesOf((n) => (n === 3 ? 15 : n === 15 ? 3 : n)) },
+      ],
+    };
+
+    // A test that makes the course someone else's, or gives it unsent changes, ends with them gone.
+    afterEach(() => {
+      jest.mocked(actions.ownsCourse).mockReturnValue(true);
+      jest.mocked(actions.courseDraft).mockReturnValue(null);
+    });
+
+    async function importFor(elements: unknown[] = mapped) {
+      const user = userEvent.setup();
+      jest.mocked(findCourses).mockResolvedValue([match]);
+      jest.mocked(fetchCourseFeatures).mockResolvedValue(elements as never);
+      await render(<GreensScreen />);
+      await user.press(screen.getByRole('button', { name: 'Search' }));
+      await user.press(screen.getByRole('button', { name: 'Torrey Pines South Course · San Diego, California' }));
+      return user;
+    }
+
+    it('shows where another golfer\'s course differs on the tee picked, and puts the differences in the changes to send', async () => {
+      useStoreValue({ courses: [twoTees] });
+      jest.mocked(actions.ownsCourse).mockReturnValue(false);
+      const user = await importFor();
+
+      expect(screen.getByText('Par and stroke index')).toBeOnTheScreen();
+      expect(screen.getByText('White tee, hole 3 par: 4 → 3')).toBeOnTheScreen();
+      expect(screen.getByText('White tee, hole 3 stroke index: 3 → 15')).toBeOnTheScreen();
+      expect(screen.getByText('White tee, hole 8 par: 4 → 3')).toBeOnTheScreen();
+      expect(screen.getByText('White tee, hole 8 stroke index: 8 → 7')).toBeOnTheScreen();
+
+      await user.press(screen.getByRole('button', { name: 'Red tee' }));
+      expect(screen.queryByText(/White tee, hole/)).toBeNull();
+      expect(screen.queryByText('Red tee, hole 3 stroke index: 15 → 15')).toBeNull();
+      expect(screen.getByText('Red tee, hole 3 par: 4 → 3')).toBeOnTheScreen();
+
+      await user.press(screen.getByRole('button', { name: 'White tee' }));
+      await user.press(screen.getByRole('button', { name: 'Suggest these 4 changes' }));
+      const [courseId, patch] = jest.mocked(actions.updateCourse).mock.lastCall!;
+      expect(courseId).toBe(course.id);
+      expect(patch.tees?.[0].holes[2]).toMatchObject({ par: 3, strokeIndex: 15 });
+      expect(patch.tees?.[0].holes[7]).toMatchObject({ par: 3, strokeIndex: 7 });
+      expect(patch.tees?.[1]).toEqual(twoTees.tees[1]);
+      expect(mockRouter.back).toHaveBeenCalled();
+    });
+
+    it('compares against the changes not sent yet, and lets the golfer who added the course use the map\'s values', async () => {
+      const unsent = { ...twoTees, tees: [{ ...twoTees.tees[0], holes: twoTees.tees[0].holes.map((h) => (h.number === 8 ? { ...h, par: 3, strokeIndex: 7 } : h)) }] };
+      useStoreValue({ courses: [twoTees] });
+      jest.mocked(actions.courseDraft).mockReturnValue(unsent as never);
+      const user = await importFor();
+      expect(screen.queryByText(/hole 8/)).toBeNull();
+      await user.press(screen.getByRole('button', { name: 'Use these 2 changes' }));
+      expect(jest.mocked(actions.updateCourse).mock.lastCall![1].tees?.[0].holes[7]).toMatchObject({ par: 3, strokeIndex: 7 });
+    });
+
+    it('says when the tee already matches the map, or the map has no par or stroke index', async () => {
+      const agrees = {
+        ...twoTees,
+        tees: [{ ...twoTees.tees[0], holes: twoTees.tees[0].holes.map((h) => (h.number === 3 ? { ...h, par: 3, strokeIndex: 15 } : h.number === 8 ? { ...h, par: 3, strokeIndex: 7 } : h)) }],
+      };
+      useStoreValue({ courses: [agrees] });
+      const view = await importFor();
+      expect(screen.getByText('The White tee’s par and stroke index match OpenStreetMap.')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /changes?$/ })).toBeNull();
+      await view.press(screen.getByRole('button', { name: 'Search' }));
+
+      jest.mocked(fetchCourseFeatures).mockResolvedValue([] as never);
+      await view.press(screen.getByRole('button', { name: 'Torrey Pines South Course · San Diego, California' }));
+      expect(screen.getByText('OpenStreetMap has no par or stroke index for this course.')).toBeOnTheScreen();
+    });
+
+    it('pre-fills a course being typed in, each value marked as from OpenStreetMap, and leaves its greens for after it\'s saved', async () => {
+      const typed = { ...twoTees, id: 'typed', tees: [twoTees.tees[0]] };
+      mockCourseId = typed.id;
+      useStoreValue({ courses: [], newCourse: { course: typed, marks: {} } });
+      const user = await importFor();
+
+      expect(screen.getByText('OpenStreetMap has par for 2 holes and stroke index for 2.')).toBeOnTheScreen();
+      // One tee: nothing to pick.
+      expect(screen.queryByRole('button', { name: 'White tee' })).toBeNull();
+      expect(screen.getByText('White tee, hole 3 stroke index: 3 → 15')).toBeOnTheScreen();
+      // The typed course's own 15 and 7 would repeat the map's: blank, for the golfer to type.
+      expect(screen.getByText('White tee, hole 15 stroke index: 15 → blank')).toBeOnTheScreen();
+      expect(screen.getByText('White tee, hole 7 stroke index: 7 → blank')).toBeOnTheScreen();
+      expect(screen.queryByText(/^Greens for/)).toBeNull();
+      expect(screen.getByText('Greens and the course map come once the course is saved.')).toBeOnTheScreen();
+      await user.press(screen.getByRole('button', { name: 'Fill them in' }));
+
+      const [filled, marks] = jest.mocked(actions.startNewCourse).mock.lastCall!;
+      expect(filled.tees[0].holes[2]).toMatchObject({ par: 3, strokeIndex: 15 });
+      expect(filled.tees[0].holes[0]).toEqual(typed.tees[0].holes[0]);
+      expect(filled.tees[0].holes[14].strokeIndex).toBe(0);
+      expect(marks).toEqual({ 'hole:white:3:par': 'osm', 'hole:white:3:strokeIndex': 'osm', 'hole:white:8:par': 'osm', 'hole:white:8:strokeIndex': 'osm' });
+      expect(mockRouter.back).toHaveBeenCalled();
+    });
+
+    it('offers the import on a course being typed in', async () => {
+      const typed = { ...twoTees, id: 'typed', tees: [twoTees.tees[0]] };
+      mockCourseId = typed.id;
+      useStoreValue({ courses: [], newCourse: { course: typed, marks: {} } });
+      await render(<CourseScreen />);
+      await userEvent.setup().press(screen.getByRole('button', { name: 'Fill par and stroke index from OpenStreetMap' }));
+      expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/greens', params: { id: typed.id } });
+    });
   });
 
   it('shows the greens and map a course has in the editor, and opens the OpenStreetMap import', async () => {
