@@ -1,6 +1,6 @@
 import { emptySnapshot, fromRows, seenIn, TABLES, type SeenCells, type Snapshot } from '../rows';
 import { getSupabase, requireUserId } from '../supabase';
-import { pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
+import { pullCourseRemovals, pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 
 jest.mock('../supabase', () => ({ getSupabase: jest.fn(), requireUserId: jest.fn() }));
 
@@ -59,6 +59,54 @@ function snapshotWithGroup(): Snapshot {
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequireUserId.mockResolvedValue('owner-1');
+});
+
+describe('pullCourseRemovals (#382)', () => {
+  const removals = [
+    { removed: 'b', kept: 'c', kept_was: 7, removed_was: 4, removed_at: '2026-12-03 10:00:00+00' },
+    { removed: 'a', kept: 'b', kept_was: 1, removed_was: 2, removed_at: '2026-12-02 10:00:00+00' },
+    { removed: 'x', kept: 'held', kept_was: 3, removed_was: 1, removed_at: '2026-12-01 10:00:00+00' },
+    { removed: 'junk', kept: null, kept_was: null, removed_was: null, removed_at: '2026-12-04 10:00:00+00' },
+    { removed: 'elsewhere', kept: 'not-held', kept_was: 1, removed_was: 1, removed_at: '2026-12-05 10:00:00+00' },
+  ];
+
+  /** course_removals, read as PostgREST reads it: only the rows whose column is in the list. */
+  function removalsTable() {
+    return jest.fn(() => {
+      let rows = removals;
+      const value = query();
+      value.in = jest.fn((column: 'removed' | 'kept', ids: string[]) => {
+        rows = removals.filter((row) => ids.includes(row[column] as string));
+        return value;
+      });
+      value.then = (resolve, reject) => {
+        const [from] = value.range.mock.calls.at(-1) ?? [0];
+        return Promise.resolve({ data: rows.slice(from), error: null }).then(resolve, reject);
+      };
+      return value;
+    });
+  }
+
+  it('requires a configured server', async () => {
+    mockGetSupabase.mockReturnValue(null);
+    await expect(pullCourseRemovals(['a'])).rejects.toThrow('no server');
+  });
+
+  it('reads what was removed among the held courses and merged into them, follows a course merged again, and orders them as the server made them', async () => {
+    const from = removalsTable();
+    mockGetSupabase.mockReturnValue({ from } as never);
+    const got = await pullCourseRemovals(['a', 'held', 'junk']);
+    expect(got.map((r) => r.removed)).toEqual(['x', 'a', 'b', 'junk']);
+    expect(got[2]).toEqual({ removed: 'b', kept: 'c', kept_was: 7, removed_was: 4 });
+    expect(from).toHaveBeenCalledWith('course_removals');
+  });
+
+  it('asks nothing for a phone holding no course', async () => {
+    const from = removalsTable();
+    mockGetSupabase.mockReturnValue({ from } as never);
+    await expect(pullCourseRemovals([])).resolves.toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
 });
 
 describe('pullMoveNotices', () => {

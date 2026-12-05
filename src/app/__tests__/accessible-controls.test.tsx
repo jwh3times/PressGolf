@@ -607,6 +607,20 @@ describe('trying the demo', () => {
     expect(announce).toHaveBeenCalledWith(text);
   });
 
+  it("gives the admin, and no one else, the course suggestions and the course library (#381, #382)", async () => {
+    useStoreValue({ isAdmin: true });
+    const user = userEvent.setup();
+    const view = await render(<SettingsScreen />);
+    await user.press(screen.getByRole('button', { name: /^Course suggestions/ }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/suggestions');
+    await user.press(screen.getByRole('button', { name: /^Course library/ }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/course-library');
+
+    useStoreValue({ isAdmin: false });
+    await view.rerender(<SettingsScreen />);
+    expect(screen.queryByRole('button', { name: /^Course library/ })).toBeNull();
+  });
+
   it('sends someone who switches Demo data off straight to sign in, with no promise of a switch', async () => {
     inDemo();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());

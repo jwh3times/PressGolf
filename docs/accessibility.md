@@ -202,6 +202,17 @@ substitute for assistive-technology use on both platforms.
   suite doesn't show either, since the demo has no one else's course and no
   admin, and neither has been tried with VoiceOver or TalkBack or at the largest
   text size.
+- The admin's **Course library** screen (#382) is text, labelled fields and named
+  buttons. Each match's **Delete**, **Merge** and **Keep** is named with the
+  course and its tees ("Delete Pine Hollow, White, Blue"), so two entries with one
+  name are told apart by ear. The search is a labelled field ("Course name", then
+  "Course to keep" in a merge), each confirm card says in words what will happen
+  to which course, and its buttons name it ("Delete Pine Hollow", "Merge into
+  Pine Hollow"). A refusal, a failed search and what was done are announced
+  (polite live regions). Jest covers the names and the text
+  (`src/app/__tests__/admin-course-library.test.tsx`). The web suite doesn't show
+  it, since the demo has no admin, and it hasn't been tried with VoiceOver or
+  TalkBack or at the largest text size.
 - Adding a course from the course library (#383) is text and named buttons.
   Each match's **Add** is named with its distance and tees ("Add Pine Hollow,
   1.0 mi, White, Blue"), so two courses with one name are told apart by ear, and

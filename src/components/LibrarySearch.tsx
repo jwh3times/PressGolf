@@ -5,15 +5,12 @@ import { makeCourse } from '../domain/factory';
 import type { LatLng } from '../domain/types';
 import { roughPosition } from '../hooks/position';
 import { useStore } from '../store/AppStore';
-import { fetchLibraryCourse, searchLibrary, SEARCH_MIN, type LibraryMatch } from '../sync/library';
+import { fetchLibraryCourse, searchLibrary, SEARCH_DELAY_MS, SEARCH_MIN, type LibraryMatch } from '../sync/library';
 import { makeStyles, useTheme } from '../theme/theme';
 import { fonts, radius } from '../theme/tokens';
 import { Field } from './Field';
 import { Body, Card, Chip, Eyebrow, Mono, PrimaryButton } from './primitives';
 import { CAN_SCAN, ScanScorecard } from './ScanScorecard';
-
-/** Long enough that a name typed at speed is one search. */
-export const SEARCH_DELAY_MS = 400;
 
 /** What the golfer can do when the library hasn't the course: scan it on a phone, type it in anywhere. */
 const OFFER = CAN_SCAN ? 'Scan its scorecard or type it in' : 'Type it in';

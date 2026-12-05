@@ -270,6 +270,16 @@ describe('adopting what the server has', () => {
     expect(adopted.marks).toEqual([accounts, onDay]);
   });
 
+  it('keeps a course the admin deleted, with the round on it that never went up (#382)', () => {
+    const gone = { ...course, id: 'gone', removed: true as const };
+    const offline: Round = { ...mine, id: 'offline', courseId: gone.id, outingId: null };
+    const day: Outing = { ...held.outings[0], id: 'offline-day', courseId: gone.id, detached: undefined };
+    const adopted = keepingPhoneOnly({ ...held, courses: [gone], rounds: [offline], outings: [day] }, remote);
+    expect(adopted.courses).toEqual([gone]);
+    expect(adopted.rounds).toEqual([mine, offline]);
+    expect(adopted.outings).toEqual([day]);
+  });
+
   it('takes the server at its word for anything else', () => {
     expect(keepingPhoneOnly(held, remote)).toEqual(remote);
   });

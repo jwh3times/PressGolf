@@ -583,3 +583,101 @@ select expect('while the rest of a posted round still saves', (select count(*) f
 update rounds set status = 'active', completed_at = null, course_version = 3 where id = 'r9';
 select expect('a reopened round moves again', (select course_version from rounds where id = 'r9'), 3);
 reset role;
+
+-- ── The admin deletes courses and merges duplicates (#382) ───────────────────
+-- Alice typed the same course in twice. Her duplicate is on its second version, with a
+-- round posted on the first, one being played on the second and one from before
+-- versions; the course she keeps is on its first, with a round posted and one being
+-- played. Each copy has notes, hers clashing on hole 1. A third entry is junk.
+set role authenticated;
+set request.jwt.claim.sub = :'alice';
+insert into courses (id, name, created_at) values ('c-keep', 'Cedar Ridge', 1), ('c-dup', 'Cedar Ridge GC', 1), ('c-junk', 'asdf', 1);
+insert into tees (id, course_id, name, slope, rating) values ('t-keep', 'c-keep', 'White', 120, 69.0), ('t-dup', 'c-dup', 'White', 121, 69.1);
+insert into tee_holes (tee_id, course_id, number, par, stroke_index, yards) values ('t-dup', 'c-dup', 1, 4, 1, 400);
+-- Only the duplicate has a map; both placed hole 1's green.
+insert into course_greens (course_id, number, middle_lat, middle_lng, source) values
+  ('c-keep', 1, 46.0, -122.0, 'marked'), ('c-dup', 1, 46.1, -122.1, 'marked'), ('c-dup', 2, 46.2, -122.2, 'marked');
+insert into course_features (course_id, id, kind, hole, points, source)
+  values ('c-dup', 'osm:way/77', 'water', null, '[[46.0, -122.0], [46.0, -122.001], [46.001, -122.0]]', 'osm');
+insert into course_versions (course_id, version, tees) values ('c-dup', 1, '[{"id": "t-dup", "name": "White", "slope": 119, "rating": 68.8, "holes": []}]');
+update courses set version = 2 where id = 'c-dup';
+insert into course_versions (course_id, version, tees) values ('c-junk', 1, '[]');
+insert into rounds (id, group_id, course_id, name, started_at, status, completed_at, course_version) values
+  ('r-dup-posted', 'g9', 'c-dup', 'Posted on the duplicate', 1, 'completed', 2, 1),
+  ('r-dup-playing', 'g9', 'c-dup', 'Playing the duplicate', 1, 'active', null, 2),
+  ('r-dup-old', 'g9', 'c-dup', 'From before versions', 1, 'completed', 2, null),
+  ('r-keep-posted', 'g9', 'c-keep', 'Posted on the kept one', 1, 'completed', 2, 1),
+  ('r-keep-playing', 'g9', 'c-keep', 'Playing the kept one', 1, 'active', null, 1);
+insert into outings (id, group_id, course_id, name, date, started_at) values ('o-dup', 'g9', 'c-dup', 'On the duplicate', 1, 1);
+insert into course_hole_notes (course_id, number, text) values
+  ('c-keep', 1, 'Aim left.'), ('c-keep', 2, 'Long.'), ('c-dup', 1, 'Wind off the lake.');
+set request.jwt.claim.sub = :'bob';
+insert into course_hole_notes (course_id, number, text) values ('c-dup', 3, 'Two-tier green.');
+
+select refused('a golfer can''t delete a course', $q$ select delete_course('c-junk') $q$);
+select refused('nor merge two', $q$ select merge_courses('c-dup', 'c-keep') $q$);
+select expect('and both are still there', (select count(*) from courses where id in ('c-junk', 'c-dup')), 2);
+
+set request.jwt.claim.sub = :'carol';
+do $$ begin
+  perform delete_course('c-dup');
+  raise exception 'FAILED: a course with rounds on it was deleted';
+exception when restrict_violation then raise notice 'ok: deleting a course with a round on it is refused';
+end $$;
+select delete_course('c-junk');
+select expect('a course with no round goes', (select count(*) from courses where id = 'c-junk'), 0);
+select expect('with its versions', (select count(*) from course_versions where course_id = 'c-junk'), 0);
+select expect('and the library says it was removed', (select count(*) from course_removals where removed = 'c-junk' and kept is null), 1);
+
+do $$ begin
+  perform merge_courses('c-keep', 'c-keep');
+  raise exception 'FAILED: a course merged into itself';
+exception when check_violation then raise notice 'ok: a course can''t merge into itself';
+end $$;
+select merge_courses('c-dup', 'c-keep');
+-- What moved, read whole, as no single golfer can.
+reset role;
+select expect('the duplicate goes', (select count(*) from courses where id = 'c-dup'), 0);
+select expect('with its tees', (select count(*) from tees where course_id = 'c-dup'), 0);
+select expect('every round on it moves to the kept course', (select count(*) from rounds where course_id = 'c-keep'), 5);
+select expect('the kept course archives its own tees, then each of the duplicate''s versions', (select count(*) from course_versions where course_id = 'c-keep'), 3);
+select expect('and moves to a version after them', (select version from courses where id = 'c-keep'), 4);
+select expect('a posted round keeps the tees it was played on',
+  (select (v.tees -> 0 ->> 'slope')::int from rounds r join course_versions v on v.course_id = r.course_id and v.version = r.course_version where r.id = 'r-dup-posted'), 119);
+select expect('a round being played stays on the card it started on',
+  (select (v.tees -> 0 ->> 'id' = 't-dup')::int from rounds r join course_versions v on v.course_id = r.course_id and v.version = r.course_version where r.id = 'r-dup-playing'), 1);
+select expect('a round from before versions keeps the duplicate''s card as it stood',
+  (select course_version from rounds where id = 'r-dup-old'), 3);
+select expect('the kept course''s posted round stays where it was', (select course_version from rounds where id = 'r-keep-posted'), 1);
+select expect('and its round being played moves up with it, on the same tees', (select course_version from rounds where id = 'r-keep-playing'), 4);
+select expect('the outing moves', (select count(*) from outings where id = 'o-dup' and course_id = 'c-keep'), 1);
+select expect('its greens fill the holes the kept course hadn''t placed', (select count(*) from course_greens where course_id = 'c-keep'), 2);
+select expect('without moving a green the kept course has', (select round(middle_lat * 10)::bigint from course_greens where course_id = 'c-keep' and number = 1), 460);
+select expect('and its map comes too', (select count(*) from course_features where course_id = 'c-keep' and id = 'osm:way/77'), 1);
+select expect('a golfer''s notes on both join on the hole they share',
+  (select count(*) from course_hole_notes where course_id = 'c-keep' and number = 1 and text = E'Aim left.\nWind off the lake.'), 1);
+select expect('and another golfer''s note moves', (select count(*) from course_hole_notes where course_id = 'c-keep' and owner_id = :'bob' and number = 3), 1);
+select expect('the library says where it went', (select count(*) from course_removals where removed = 'c-dup' and kept = 'c-keep' and kept_was = 1 and removed_was = 2), 1);
+set role authenticated;
+set request.jwt.claim.sub = :'carol';
+do $$ begin
+  perform merge_courses('c-dup', 'c-keep');
+  raise exception 'FAILED: a removed course merged again';
+exception when no_data_found then raise notice 'ok: a removed course can''t merge again';
+end $$;
+
+set request.jwt.claim.sub = :'bob';
+select expect('every golfer reads what was removed', (select count(*) from course_removals), 2);
+select refused('and can''t write it', $q$ insert into course_removals (removed, kept) values ('c1', 'c9') $q$);
+set request.jwt.claim.sub = :'alice';
+do $$ begin
+  insert into courses (id, name, created_at) values ('c-dup', 'Back from a phone', 1);
+  raise exception 'FAILED: a removed course came back';
+exception when check_violation then raise notice 'ok: a removed course can''t be put back';
+end $$;
+do $$ begin
+  update rounds set course_id = 'c9', course_version = 2 where id = 'r-keep-posted';
+  raise exception 'FAILED: a posted round moved course outside a merge';
+exception when check_violation then raise notice 'ok: outside a merge, a posted round still keeps its version';
+end $$;
+reset role;

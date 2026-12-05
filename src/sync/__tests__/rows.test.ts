@@ -321,6 +321,22 @@ describe("a round's organiser in rows (#379)", () => {
   });
 });
 
+describe('a course the admin deleted while a round here was on it (#382)', () => {
+  it('stays on the phone: neither it nor the rounds, outings and marks on it go up', () => {
+    const documents = demoDocuments();
+    const day = documents.outings[0];
+    const gone = documents.courses.find((c) => c.id === day.courseId)!;
+    const marked = { ...documents, courses: documents.courses.map((c) => (c.id === gone.id ? { ...c, removed: true as const } : c)) };
+    const rows = toRows(marked);
+    expect(rows.courses.map((c) => c.id)).not.toContain(gone.id);
+    expect(rows.tees.filter((t) => t.course_id === gone.id)).toEqual([]);
+    expect(rows.outings.map((o) => o.id)).not.toContain(day.id);
+    expect(rows.rounds.filter((r) => r.course_id === gone.id)).toEqual([]);
+    // Everything on another course still goes.
+    expect(rows.rounds.length).toBe(toRows(documents).rounds.filter((r) => r.course_id !== gone.id).length);
+  });
+});
+
 describe('coursesUsed', () => {
   it('names every course a snapshot holds or points at, once (#378)', () => {
     const rows = toRows(demoDocuments());

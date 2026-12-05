@@ -149,6 +149,11 @@ export interface CourseFeature {
 export interface Course {
   id: CourseId;
   name: string;
+  /**
+   * The admin took it out of the library while a round on this phone was on it (#382).
+   * It stays here for that round, and neither it nor anything on it syncs again.
+   */
+  removed?: true;
   /** Never empty. The first tee is the fallback for anyone without one. */
   tees: Tee[];
   /** Holes whose green is known, in hole order. Most courses start with none. */

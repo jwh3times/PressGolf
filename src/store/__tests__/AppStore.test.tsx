@@ -1686,6 +1686,22 @@ describe('AppStoreProvider', () => {
     );
   });
 
+  it('swaps a course the admin merged for the kept one, with the rounds on it (#382)', async () => {
+    const data = buildDemoDataset(1_750_000_000_000);
+    const gone = data.courses[0];
+    const keep = { ...gone, id: 'kept-course', name: 'The one kept' };
+    const onIt = data.rounds.filter((r) => r.courseId === gone.id).map((r) => r.id);
+    await mount(data);
+
+    await change(() =>
+      mockUseDataSync.mock.calls.at(-1)?.[0].onCourseRemovals([{ removed: gone.id, kept: keep.id, kept_was: 1, removed_was: 1 }], [keep]),
+    );
+
+    expect(store.courses.map((c) => c.id)).not.toContain(gone.id);
+    expect(store.courses.map((c) => c.id)).toContain(keep.id);
+    expect(store.rounds.filter((r) => onIt.includes(r.id)).every((r) => r.courseId === keep.id)).toBe(true);
+  });
+
   it('starts the demo with a bag, and takes only a bag from the server when that is all it sends', async () => {
     await mount();
     expect(store.clubs.length).toBeGreaterThan(0);
