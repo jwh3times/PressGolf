@@ -362,7 +362,20 @@ Dependabot's included, moves them on the same branch. That change is under
 `read-scorecard`'s `npm:@anthropic-ai/sdk` pin: Dependabot reads only the root
 `package.json`.
 
-They use Supabase's default secrets (`SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+Type-check a function when its pins move, a supabase-js bump's included, or when
+its code changes. It needs Deno 2 locally; CI doesn't run it:
+
+```bash
+deno check --no-config --node-modules-dir=none supabase/functions/delete-account/index.ts
+deno check --no-config --node-modules-dir=none supabase/functions/read-scorecard/index.ts
+```
+
+A plain `deno check` fails here with `Could not find "@supabase/supabase-js" in a
+node_modules folder`: it reads the root `package.json` and looks in the app's
+`node_modules/`. `--no-config` stops that, so Deno fetches each `npm:` pin at its
+own version and writes no `deno.lock` into the repository.
+
+The functions use Supabase's default secrets (`SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY`). `read-scorecard` also needs one of its own,
 `ANTHROPIC_API_KEY`, the Anthropic API key it reads with; without it the function
 answers `unavailable`. Set it as a function secret on the project, never in the

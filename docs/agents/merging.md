@@ -34,8 +34,9 @@ and what has gone wrong.
   2026-11-28, when the stack used Supabase's default ports; it now binds its own block, so the port
   reads 54352). Re-run the failed jobs once (`gh run rerun <id> --failed`). A second failure, or
   another error in that step, is not this red.
-- **After a merge touching `supabase/migrations/`,** CI's "Apply migrations to Supabase" job updates
-  production; check that it succeeded. No manual `db:push` is needed.
+- **A merge updates production through CI's "Apply migrations to Supabase" job**, which `land`
+  watches ([Deploys](#deploys)). After a merge made some other way, check that it succeeded. No
+  manual `db:push` is needed.
 
 ## Changes only the maintainer makes
 
@@ -82,3 +83,9 @@ and what has gone wrong.
   finished.
 - **A new Play closed-test tester** whose install fails with "Something went wrong on our end" should
   wait and retry before any troubleshooting: access propagates with a delay.
+
+## Deploys
+
+- `check: Apply migrations to Supabase`, on the merge commit: CI's `migrate` job, which runs on a
+  push to `main` once the jobs it needs pass, pushes pending migrations and deploys the Edge
+  Functions ([Testing and CI](../testing-and-ci.md#pull-request-ci)).

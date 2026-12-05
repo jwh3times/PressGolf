@@ -22,7 +22,8 @@
   limitation is resolved or added (`src/app/`, `src/domain/`, `src/sync/`); a quick-start command
   changes; a guide is added; validation figures are refreshed (date them).
 - `docs/development.md` — prerequisites, running the app, local ports, dependencies, environment
-  variables, Supabase setup, migrations, sync integration tests, EAS build profiles, the Android
+  variables, Supabase setup, migrations, sync integration tests, Edge Functions (their pins,
+  local type-check, secrets and deploy), EAS build profiles, the Android
   Maps key, Android permissions, App Store and Play submission, MCP servers, troubleshooting.
   **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
   `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
@@ -44,7 +45,8 @@
   web UI and native smoke suites, repository protections, manual validation status. **When:**
   `.github/workflows/`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
-  `site/wrangler.jsonc`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes.
+  `site/wrangler.jsonc`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
+  a change starts or stops needing a local check (§ Local checks, the one list of them).
 - `docs/accessibility.md` — automated guarantees, completed iOS and Android
   validation, the large-text pass, the native accessibility-tree lint, the regression checklist.
   **When:** accessible names, roles or layout branches change (`src/app/`, `src/components/`),
@@ -57,15 +59,18 @@
   repository ruleset (`Protect main`, `Protect Release Tags`), or the repository's security
   settings change.
 - `CONTRIBUTING.md` — the local gate, coverage gates, Expo and native rules, database rules, PR
-  expectations. **When:** a gate, coverage floor, or the Expo or migration workflow changes.
+  expectations. It links to `docs/testing-and-ci.md` § Local checks for the checks a change adds
+  and keeps no copy of that list. **When:** a gate, coverage floor, or the Expo or migration
+  workflow changes.
 - `.github/PULL_REQUEST_TEMPLATE.md` — the issue-link slot, verification and impact checklists.
   **When:** the linking rule or the local gate changes.
 - `docs/agents/dev-flow.md` — what this repository adds to the shared development flow: paths,
   the `deps` branch type, bump and release details. **When:** one of those changes.
 - `docs/agents/merging.md`, `docs/agents/local-runs.md` — from a finished branch to a merged PR,
-  including Dependabot and store builds; checks, stacks and tools on a development machine.
-  **When:** a lesson is learned that no script or test enforces, or a command or check they quote
-  changes.
+  including Dependabot and store builds, and the deploys `land` watches after a merge
+  (`## Deploys`); checks, stacks and tools on a development machine. **When:** a lesson is learned
+  that no script or test enforces, or a command or check they quote changes; a merge starts a
+  deploy or stops starting one (a job or workflow that runs on a push to `main`: `## Deploys`).
 - `docs/agents/dependabot.md` — what reviewing a Dependabot PR takes here, for the `dependabot`
   skill: the groups and ignores, the install, the gates, and the fixes that have worked. **When:**
   `.github/dependabot.yml`, a workflow's toolchain pin, job or `with:` inputs, the Expo SDK, or a

@@ -44,6 +44,10 @@ tests need no Anthropic key; without it they fail with `unavailable`. The file i
 `[edge_runtime.secrets]` in `supabase/config.toml`: `supabase secrets set` pushes that section to
 the hosted project (#402).
 
+When a change touches `supabase/functions/`, or a supabase-js bump moves the functions' pins,
+type-check each function with Deno 2, which CI doesn't do: the commands are in
+[development.md § Edge Functions](development.md#edge-functions).
+
 When a change touches what a screen shows or how it is labelled, run the web
 UI suite (Docker required):
 

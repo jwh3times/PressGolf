@@ -26,11 +26,10 @@ npm run lint
 npx expo-doctor
 ```
 
-A change to `scripts/`, `app.json`, `supabase/config.toml`, `supabase/functions/`,
-`@supabase/supabase-js`'s version, `skills-lock.json`, `.agents/skills/` or
-`.claude/agents/` also runs the script and agent checks in
-[Testing and CI § Local checks](docs/testing-and-ci.md#local-checks), and a change
-to a Markdown document runs `node scripts/check-docs.mjs`.
+[Testing and CI § Local checks](docs/testing-and-ci.md#local-checks) lists the
+changes that also run the script and agent checks, the docs check, the Edge
+Function type-check, the integration tests and the web UI suite, with their
+commands.
 
 Add tests with behavior changes. New executable lines must meet the 90% patch
 coverage gate, and total coverage must remain above the thresholds in
