@@ -3318,6 +3318,42 @@ describe('the hole map', () => {
     expect(await screen.findByRole('button', { name: /^Hole 8 PAR .*Off the tee: / })).toBeOnTheScreen();
   });
 
+  it("shows a guest the organiser's note beside their own, and lets them change only theirs (#380)", async () => {
+    const user = userEvent.setup();
+    const noted = {
+      ...mapped,
+      notes: [
+        { number: 3, text: 'Lay up short of the creek.' },
+        { number: 3, text: 'Aim at the steeple.', by: 'organiser-account' },
+      ],
+    };
+    useStoreValue({ courses: [noted], course: noted });
+    mockParams = { course: noted.id, hole: '3' };
+    let view = await render(<HoleMapScreen />);
+    expect(screen.getByText('From the organiser')).toBeOnTheScreen();
+    expect(screen.getByText('Aim at the steeple.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit the note' }));
+    expect(screen.getByLabelText('Note on hole 3')).toHaveDisplayValue('Lay up short of the creek.');
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getAllByRole('button', { name: 'Edit the note' })).toHaveLength(1);
+    await view.unmount();
+
+    // With only the organiser's, the golfer can still add their own.
+    const theirs = { ...mapped, notes: [noted.notes[1]] };
+    useStoreValue({ courses: [theirs], course: theirs });
+    view = await render(<HoleMapScreen />);
+    expect(screen.getByText('Aim at the steeple.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add a note on this hole' })).toBeOnTheScreen();
+    await view.unmount();
+
+    useStoreValue({ courses: [noted], course: noted });
+    mockParams = { course: noted.id };
+    await render(<CourseGuideScreen />);
+    expect(
+      await screen.findByRole('button', { name: /^Hole 3 PAR .* Note: Lay up short of the creek\. From the organiser: Aim at the steeple\.$/ }),
+    ).toBeOnTheScreen();
+  });
+
   it('opens the course guide from the course editor', async () => {
     useStoreValue({ courses: [mapped] });
     await render(<CourseScreen />);

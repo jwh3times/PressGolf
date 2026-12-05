@@ -191,21 +191,31 @@ describe('splitByOwner', () => {
     expect(split.own.junk).toEqual([...own.junk, junk]);
   });
 
-  it('holds back a tee, green or note added to their course, and keeps a round of its own played there', () => {
+  it('holds back a tee or green added to their course, and keeps a round of its own played there', () => {
     const { own, shared, local } = phone();
     shared.courses = local.courses.slice(0, 1).map((row) => ({ ...row, id: 'ann-course', owner_id: ann }));
     local.courses.push({ ...local.courses[0], id: 'ann-course' });
     local.tees.push({ ...local.tees[0], id: 'tee-mine', course_id: 'ann-course' });
     local.course_greens.push({ ...local.course_greens[0], course_id: 'ann-course' });
-    local.course_hole_notes.push({ course_id: 'ann-course', number: 1, text: 'Mine.' });
     const round = { ...local.rounds[0], id: 'round-mine', course_id: 'ann-course', group_id: shared.groups[0].id, outing_id: null };
     local.rounds.push(round);
     const split = splitByOwner(local, shared, me);
     expect(split.own.courses).toEqual(own.courses);
     expect(split.own.tees).toEqual(own.tees);
     expect(split.own.course_greens).toEqual(own.course_greens);
-    expect(split.own.course_hole_notes).toEqual(own.course_hole_notes);
     expect(split.own.rounds).toEqual([...own.rounds, round]);
+  });
+
+  it("sends this account's hole note on their course, even on a hole the organiser noted too (#380)", () => {
+    const { own, shared, local } = phone();
+    shared.courses = local.courses.slice(0, 1).map((row) => ({ ...row, id: 'ann-course', owner_id: ann }));
+    shared.course_hole_notes = [{ course_id: 'ann-course', owner_id: ann, number: 1, text: 'Hers.' }];
+    local.courses.push({ ...local.courses[0], id: 'ann-course' });
+    const mine = { course_id: 'ann-course', number: 1, text: 'Mine.' };
+    local.course_hole_notes.push(mine);
+    const split = splitByOwner(local, shared, me);
+    expect(split.own.course_hole_notes).toEqual([...own.course_hole_notes, mine]);
+    expect(split.guest.course_hole_notes).toEqual([]);
   });
 
   it('holds back a round added to their outing, and everything on it, its card included', () => {

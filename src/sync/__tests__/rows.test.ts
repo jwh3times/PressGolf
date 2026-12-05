@@ -150,6 +150,21 @@ describe('toRows / fromRows round trip', () => {
     expect(fromRows(rows).courses[0].notes).toEqual(course.notes);
   });
 
+  it('sends only this account\'s hole notes, and reads an organiser\'s with who wrote it (#380)', () => {
+    const course = {
+      ...makeTestCourse(),
+      notes: [
+        { number: 3, text: 'Lay up short of the creek.' },
+        { number: 3, text: 'Blind tee shot, aim at the steeple.', by: 'organiser-account' },
+      ],
+    };
+    const rows = toRows({ groups: [], courses: [course], rounds: [], outings: [], clubs: [], marks: [] });
+    expect(rows.course_hole_notes).toEqual([{ course_id: course.id, number: 3, text: 'Lay up short of the creek.' }]);
+
+    rows.course_hole_notes.push({ course_id: course.id, owner_id: 'organiser-account', number: 3, text: 'Blind tee shot, aim at the steeple.' });
+    expect(fromRows(rows).courses[0].notes).toEqual(course.notes);
+  });
+
   it('round-trips the bag in its order, whatever order the rows arrive', () => {
     const clubs = [
       { id: 'k-driver', name: 'Driver', carry: 240 },

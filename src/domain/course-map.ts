@@ -27,16 +27,32 @@ export function withFeature(features: CourseFeature[], feature: CourseFeature): 
 /** A hole note's longest: room for a sentence or two on the hole map and in the course guide. */
 export const MAX_NOTE = 280;
 
-/** The course owner's note on hole `number`, if there is one. */
-export function noteFor(notes: HoleNote[], number: number): string | null {
-  return notes.find((n) => n.number === number)?.text ?? null;
+/** Whether this golfer wrote `note`, rather than an organiser (#380). */
+export function isOwnNote(note: HoleNote): boolean {
+  return note.by === undefined;
 }
 
-/** The notes with hole `number`'s set to `text`, trimmed to fit; a blank note takes it away. In hole order. */
+/** This golfer's own note on hole `number`, if they wrote one. */
+export function noteFor(notes: HoleNote[], number: number): string | null {
+  return notes.find((n) => n.number === number && isOwnNote(n))?.text ?? null;
+}
+
+/** The notes on hole `number` from organisers of outings this golfer is in (#380): theirs to change. */
+export function organiserNotesFor(notes: HoleNote[], number: number): string[] {
+  return notes.filter((n) => n.number === number && !isOwnNote(n)).map((n) => n.text);
+}
+
+/**
+ * The notes with this golfer's on hole `number` set to `text`, trimmed to fit; a blank note
+ * takes it away. An organiser's stays as it is. In hole order, this golfer's first on a hole.
+ */
 export function withNote(notes: HoleNote[], number: number, text: string): HoleNote[] {
-  const kept = notes.filter((n) => n.number !== number);
+  const kept = notes.filter((n) => n.number !== number || !isOwnNote(n));
   const trimmed = text.trim().slice(0, MAX_NOTE).trim();
-  return trimmed ? [...kept, { number, text: trimmed }].sort((a, b) => a.number - b.number) : kept;
+  if (!trimmed) return kept;
+  const at = kept.findIndex((n) => n.number >= number);
+  const next = { number, text: trimmed };
+  return at === -1 ? [...kept, next] : [...kept.slice(0, at), next, ...kept.slice(at)];
 }
 
 /** Kinds a player plays around, as against the ground they play on. */

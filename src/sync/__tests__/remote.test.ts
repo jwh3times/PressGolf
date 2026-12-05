@@ -224,6 +224,20 @@ describe('pullSharedOutings', () => {
     expect(asked.course_hole_notes.in).toHaveBeenCalledWith('course_id', ['c1']);
   });
 
+  it("brings the organiser's hole notes on a shared day's course, and none of this account's own (#380)", async () => {
+    const organisers = { course_id: 'c1', owner_id: 'organiser', number: 3, text: 'Blind tee shot.' };
+    const rows: Record<string, unknown[]> = {
+      outing_members: [{ outing_id: 'o1' }],
+      outings: [{ id: 'o1', group_id: 'g1', course_id: 'c1' }],
+      course_hole_notes: [{ course_id: 'c1', owner_id: 'owner-1', number: 3, text: 'Mine.' }, organisers],
+    };
+    mockGetSupabase.mockReturnValue({ from: jest.fn((table: string) => query({ data: rows[table] ?? [], error: null })) } as never);
+
+    const result = await pullSharedOutings();
+
+    expect(result.course_hole_notes).toEqual([organisers]);
+  });
+
   it('names the shared table that failed', async () => {
     const from = jest.fn((table: string) =>
       query({
@@ -311,6 +325,30 @@ describe('pushSnapshot', () => {
     mockGetSupabase.mockReturnValue({ from: jest.fn(() => failed) } as never);
     await expect(pushSnapshot(emptySnapshot(), { prune })).rejects.toThrow('scores: delete failed');
   });
+
+  it("prunes a hole note of this account's only, never the organiser's on the same hole (#380)", async () => {
+    const builder = query();
+    mockGetSupabase.mockReturnValue({ from: jest.fn(() => builder) } as never);
+    const prune = Object.fromEntries(TABLES.map((table) => [table, []])) as unknown as Record<keyof Snapshot, Record<string, unknown>[]>;
+    prune.course_hole_notes = [{ course_id: 'c1', owner_id: undefined, number: 3 }];
+    await pushSnapshot(emptySnapshot(), { prune });
+    expect(builder.eq.mock.calls).toEqual([
+      ['course_id', 'c1'],
+      ['owner_id', 'owner-1'],
+      ['number', 3],
+    ]);
+  });
+
+  it("sends this account's hole notes under its own account", async () => {
+    const builder = query();
+    mockGetSupabase.mockReturnValue({ from: jest.fn(() => builder) } as never);
+    const local = emptySnapshot();
+    local.course_hole_notes.push({ course_id: 'c1', number: 3, text: 'Mine.' });
+    await pushSnapshot(local);
+    expect(builder.upsert).toHaveBeenCalledWith([{ course_id: 'c1', number: 3, text: 'Mine.', owner_id: 'owner-1' }], {
+      onConflict: 'course_id,owner_id,number',
+    });
+  });
 });
 
 describe('reconcile', () => {
@@ -369,6 +407,23 @@ describe('reconcile', () => {
     expect(pushed.some((row) => row.name === 'Old name')).toBe(false);
   });
 
+  it("keeps a hole note typed since the last push when it takes the server's newer copy of the course (#380)", async () => {
+    const course = { id: 'c1', name: 'Old name', created_at: 1, lat: null, lng: null, version: 1 };
+    const note = { course_id: 'c1', number: 2, text: 'Typed since.' };
+    const local = snapshotWithGroup();
+    local.courses.push(course);
+    local.course_hole_notes.push(note);
+    const remote = snapshotWithGroup();
+    remote.courses.push({ ...course, name: 'Approved name', version: 2, owner_id: 'owner-1' });
+    mockGetSupabase.mockReturnValue(reconciliationClient(remote) as never);
+
+    const outcome = await reconcile(local);
+
+    if (outcome.status !== 'pushed') throw new Error(outcome.status);
+    expect(outcome.newerCourses).toEqual(['c1']);
+    expect(outcome.own.course_hole_notes).toEqual([note]);
+  });
+
   it('keeps its own copy of its own course when the server has it on the same version, and pushes it (#381)', async () => {
     const course = { id: 'c1', name: 'Renamed on this phone', created_at: 1, lat: null, lng: null, version: 2 };
     const local = snapshotWithGroup();
@@ -398,6 +453,15 @@ describe('reconcile', () => {
     expect(pulled.courses).toEqual([{ id: 'c1', name: 'Mine', created_at: 1, lat: null, lng: null }]);
     // The rows as read are left as they were.
     expect(remote.courses[0].owner_id).toBe('owner-1');
+  });
+
+  it("pulls this account's own hole notes with no author on them: absent means its own (#380)", async () => {
+    const remote = emptySnapshot();
+    remote.course_hole_notes.push({ course_id: 'c1', owner_id: 'owner-1', number: 3, text: 'Mine.' });
+    mockGetSupabase.mockReturnValue(reconciliationClient(remote) as never);
+    const pulled = await pullSnapshot();
+    expect(pulled.course_hole_notes).toEqual([{ course_id: 'c1', number: 3, text: 'Mine.' }]);
+    expect(remote.course_hole_notes[0].owner_id).toBe('owner-1');
   });
 
   it("pulls this account's own rounds with no organiser on them: absent means its own (#379)", async () => {

@@ -24,5 +24,7 @@ export function storageNamespace(demoMode: boolean): string {
  *     days on them once, as the server did.
  * 4 — the tournament round (#410) replaces the practice round: rounds open at
  *     the update keep what they showed, and the next new round shows advice.
+ * 5 — hole notes are their author's (#380): a phone that syncs drops, once, the
+ *     unmarked notes it holds on courses someone else created, which were theirs.
  */
-export const STORAGE_VERSION = 4;
+export const STORAGE_VERSION = 5;

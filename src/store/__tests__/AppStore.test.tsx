@@ -1421,6 +1421,17 @@ describe('AppStoreProvider', () => {
     expect(store.course!.notes.map((n) => n.number)).toEqual([7]);
   });
 
+  it("leaves the organiser's note on a hole alone when this golfer writes or removes their own (#380)", async () => {
+    const data = buildDemoDataset(1_750_000_000_000);
+    const organisers = { number: 7, text: 'Blind tee shot, aim at the steeple.', by: 'organiser-account' };
+    await mount({ ...data, courses: data.courses.map((c, i) => (i === 0 ? { ...c, notes: [organisers] } : c)) });
+    const course = store.course!;
+    await change(() => store.setNote(course.id, 7, 'Driver off the deck.'));
+    expect(store.course!.notes).toEqual([{ number: 7, text: 'Driver off the deck.' }, organisers]);
+    await change(() => store.setNote(course.id, 7, ''));
+    expect(store.course!.notes).toEqual([organisers]);
+  });
+
   it('fills an empty bag, adds clubs in their place, types carries and takes clubs out', async () => {
     await mount({ ...buildDemoDataset(1_750_000_000_000), clubs: [], marks: [] });
     const set = [

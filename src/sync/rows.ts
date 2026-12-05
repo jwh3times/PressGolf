@@ -16,6 +16,7 @@
  * what preserves the shape of the card — how many holes it has — when it comes
  * back down.
  */
+import { isOwnNote } from '../domain/course-map';
 import { currentVersion } from '../domain/course-version';
 import { houseRulesOrDefault } from '../domain/formats';
 import {
@@ -134,9 +135,13 @@ export interface CourseFeatureRow {
   source: FeatureSource;
 }
 
-/** The course owner's note on one hole (#136). */
+/**
+ * A golfer's note on one hole (#136), keyed by course and account (#380). The phone's own
+ * rows leave the account off; a row the shared pull reads, an organiser's, carries it.
+ */
 export interface CourseHoleNoteRow {
   course_id: string;
+  owner_id?: string;
   number: number;
   text: string;
 }
@@ -577,8 +582,9 @@ export function toRows(documents: Documents): Snapshot {
         source: feature.source,
       });
     }
+    // Only this account's: an organiser's note is theirs to write (#380).
     for (const note of course.notes) {
-      out.course_hole_notes.push({ course_id: course.id, number: note.number, text: note.text });
+      if (isOwnNote(note)) out.course_hole_notes.push({ course_id: course.id, number: note.number, text: note.text });
     }
   }
 
@@ -875,10 +881,11 @@ export function fromRows(snapshot: Snapshot): Documents {
         ...(f.holes?.length ? { holes: f.holes } : {}),
         source: f.source,
       })),
+    // In hole order, this account's before an organiser's on the same hole.
     notes: (notesByCourse.get(row.id) ?? [])
       .slice()
-      .sort((a, b) => a.number - b.number)
-      .map((n) => ({ number: n.number, text: n.text })),
+      .sort((a, b) => a.number - b.number || Number(a.owner_id !== undefined) - Number(b.owner_id !== undefined))
+      .map((n) => ({ number: n.number, text: n.text, ...(n.owner_id !== undefined ? { by: n.owner_id } : {}) })),
     createdAt: row.created_at,
     ...locationOf(row),
     ...versionsOf(row, versionsByCourse.get(row.id) ?? []),

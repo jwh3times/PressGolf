@@ -6,12 +6,48 @@ import { Field } from './Field';
 import { Body, Card, Eyebrow, GhostButton, PrimaryButton } from './primitives';
 
 /**
- * The course owner's note on a hole (#136), and where they write it. Written
- * before the round, like a yardage book, so it shows in a counted one too.
- * Guests of a shared outing read the owner's; the server keeps it the owner's
- * to change.
+ * This golfer's note on a hole (#136), and where they write it, with the notes of
+ * organisers whose outings on the course they're in (#380). Written before the
+ * round, like a yardage book, so it shows in a counted one too. A note is its
+ * author's: the guests of their days on the course read it, and only they change it.
  */
-export function HoleNoteCard({ hole, note, onSave }: { hole: number; note: string | null; onSave: (text: string) => void }) {
+export function HoleNoteCard({
+  hole,
+  note,
+  organiserNotes = [],
+  onSave,
+}: {
+  hole: number;
+  note: string | null;
+  /** The organisers' notes on this hole, read only. */
+  organiserNotes?: string[];
+  onSave: (text: string) => void;
+}) {
+  return (
+    <View style={{ gap: 12 }}>
+      {organiserNotes.length ? <OrganiserNotes notes={organiserNotes} /> : null}
+      <OwnNote hole={hole} note={note} onSave={onSave} />
+    </View>
+  );
+}
+
+function OrganiserNotes({ notes }: { notes: string[] }) {
+  const styles = useStyles();
+  return (
+    <View style={{ gap: 8 }}>
+      <Eyebrow>From the organiser</Eyebrow>
+      <Card style={styles.card}>
+        {notes.map((text, index) => (
+          <Body key={index} style={styles.note}>
+            {text}
+          </Body>
+        ))}
+      </Card>
+    </View>
+  );
+}
+
+function OwnNote({ hole, note, onSave }: { hole: number; note: string | null; onSave: (text: string) => void }) {
   const styles = useStyles();
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -22,7 +58,7 @@ export function HoleNoteCard({ hole, note, onSave }: { hole: number; note: strin
         <Card style={styles.card}>
           <Field
             label={`Note on hole ${hole}`}
-            hint={`${draft.length} of ${MAX_NOTE} characters. Everyone you share the course with sees it.`}
+            hint={`${draft.length} of ${MAX_NOTE} characters. Only you and the guests of days you organise here see it.`}
             placeholder="Blind tee shot, aim at the steeple."
             value={draft}
             maxLength={MAX_NOTE}

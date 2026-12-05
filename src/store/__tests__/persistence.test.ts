@@ -314,6 +314,39 @@ describe('dataset persistence', () => {
     });
   });
 
+  describe('hole notes from before they were their author\'s (#380)', () => {
+    /** A version 4 blob: a course this account created, and one from the library with the organiser's note, unmarked. */
+    const before = () => {
+      const dataset = buildDemoDataset(123);
+      const [own, other] = dataset.courses;
+      const courses = [
+        { ...own, notes: [{ number: 2, text: 'Mine.' }] },
+        { ...other, createdBy: 'organiser-account', notes: [{ number: 3, text: 'Blind tee shot.' }] },
+      ];
+      return { dataset, courses, blob: JSON.stringify({ ...dataset, version: 4, courses }) };
+    };
+
+    it("drops an unmarked note on a course someone else created, once, so it isn't sent as this golfer's own", async () => {
+      const { courses, blob } = before();
+      storage.getItem.mockResolvedValueOnce(blob);
+
+      const loaded = await loadDataset(false, { syncs: true });
+
+      expect(loaded.courses.map((course) => course.notes)).toEqual([courses[0].notes, []]);
+      // Saved as the current version, a note this golfer writes there afterwards stays.
+      const mine = { number: 3, text: 'Mine, since.' };
+      await saveDataset(false, { ...loaded, courses: [loaded.courses[0], { ...loaded.courses[1], notes: [mine] }] });
+      storage.getItem.mockResolvedValueOnce(storage.setItem.mock.calls.at(-1)![1]);
+      expect((await loadDataset(false, { syncs: true })).courses[1].notes).toEqual([mine]);
+    });
+
+    it('leaves the demo and a build with no server as they were', async () => {
+      const { courses, blob } = before();
+      storage.getItem.mockResolvedValueOnce(blob);
+      expect((await loadDataset(false, { syncs: false })).courses.map((course) => course.notes)).toEqual(courses.map((course) => course.notes));
+    });
+  });
+
   it.each(['null', '42', '{broken'])('treats corrupt payload %s as empty', async (raw) => {
     storage.getItem.mockResolvedValueOnce(raw);
     await expect(loadDataset(false)).resolves.toEqual(expect.objectContaining(EMPTY_DATA));
