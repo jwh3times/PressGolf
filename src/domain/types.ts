@@ -155,7 +155,11 @@ export interface Course {
   greens: Green[];
   /** Hazards, fairways and the like, for the hole map. Most courses start with none. */
   features: CourseFeature[];
-  /** The course owner's notes on its holes (#136), in hole order. Most courses have none. */
+  /**
+   * Hole notes on it (#136), in hole order: this account's, and those of an organiser whose
+   * outing on it this account is in (#380). Not part of the course everyone shares. Most
+   * courses have none.
+   */
   notes: HoleNote[];
   createdAt: number;
   /** Where the course is, to tell two of the same name apart in the course library (#378). Absent until someone sets it. */
@@ -181,11 +185,16 @@ export interface CourseVersion {
   tees: Tee[];
 }
 
-/** What the course owner wants players to know about a hole: "Blind tee shot, aim at the steeple." */
+/**
+ * What a golfer wants their group to know about a hole: "Blind tee shot, aim at the steeple."
+ * It's its author's (#380), and shows to them and to the guests of outings they organise.
+ */
 export interface HoleNote {
   number: number;
   /** Plain text, 1 to 280 characters. */
   text: string;
+  /** The account that wrote it, when that isn't this phone's: an organiser's, read only. Absent on this account's own. */
+  by?: string;
 }
 
 // ─── The bag ────────────────────────────────────────────────────────────────

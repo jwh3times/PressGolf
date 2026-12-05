@@ -7,7 +7,7 @@ import { TournamentSwitch, useAdvice } from '../components/TournamentRound';
 import { ModalHeader, Screen } from '../components/Screen';
 import { Body, Mono } from '../components/primitives';
 import { holePlan } from '../domain/hole-map';
-import { noteFor } from '../domain/course-map';
+import { noteFor, organiserNotesFor } from '../domain/course-map';
 import { teeLine } from '../domain/club-suggestion';
 import { aimSentence, facingZone, holeStrategy, withoutAim, zoneSummary } from '../domain/hole-strategy';
 import type { Course, Hole, TeeId } from '../domain/types';
@@ -97,6 +97,7 @@ function GuideHole({
     : [plan.line || plan.green ? 'Too little mapped to say how it plays' : 'Not mapped yet', ...(fromTee ? [fromTee] : [])];
   const note = noteFor(course.notes, hole.number);
   if (note) lines.push(`Note: ${note}`);
+  for (const theirs of organiserNotesFor(course.notes, hole.number)) lines.push(`From the organiser: ${theirs}`);
   const meta = `PAR ${hole.par}${hole.yards ? ` · ${hole.yards} YARDS` : ''}`;
   return (
     // Named by what it shows, so the name always holds the visible words (WCAG 2.5.3). A label of

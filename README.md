@@ -24,8 +24,9 @@ every signed-in account reads, and a round can be played on any of them.
 Adding a course starts with a search of the library, nearest first, and one
 that isn't there is typed in, or on a phone read from a scan of its scorecard
 for the golfer to check, with where it is. The
-account that added a course changes it, and can leave a note on each hole and
-draw its out-of-bounds lines. Anyone else can fill a value nobody set or add a
+account that added a course changes it and draws its out-of-bounds lines. Any
+golfer can leave a note of their own on each hole, which the guests of days they
+organise there read too. Anyone else can fill a value nobody set or add a
 tee, which goes straight in, and suggest any other change, which waits for the
 [admin](docs/architecture.md#suggestions) to approve or decline. A
 player's bag keeps how far they carry each club and how they usually score,

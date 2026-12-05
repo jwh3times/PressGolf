@@ -27,11 +27,13 @@ maintain parallel release branches yet.
   AsyncStorage and optionally copied to Supabase.
 - Supabase row-level security separates owners and grants outing members only
   the shared access required to join and score. Courses are the exception: every
-  signed-in account reads the course library (tees, cards, greens and maps, but
-  not hole notes), and only a course's creator writes it. Anyone else changes a
+  signed-in account reads the course library (tees, cards, greens and maps), and
+  only a course's creator writes it. A hole note is its author's: only they write
+  it, and only they and the guests of an outing they organise on that course
+  read it. Anyone else changes a
   course only through the `edit_course` function, which fills gaps and keeps the
   rest as a suggestion that only the admin (a row in `admins`, written by the
-  service role alone) approves or declines. CI exercises 168 isolation and
+  service role alone) approves or declines. CI exercises 175 isolation and
   write-boundary assertions against Postgres 16 (December 2026).
 - Demo and live data use different storage namespaces, and demo data is never
   uploaded.

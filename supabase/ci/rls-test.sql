@@ -230,8 +230,20 @@ select refused('guest can''t hand his mark to the organiser', $q$
 select refused('guest can''t draw on the shared course', $q$
   insert into course_features (course_id, id, kind, hole, points, source)
     values ('c1', 'map:guest', 'outOfBounds', null, '[[45.5, -122.6], [45.6, -122.6]]', 'map') $q$);
-select refused('guest can''t note the shared course', $q$
-  insert into course_hole_notes (course_id, number, text) values ('c1', 2, 'Guest note.') $q$);
+-- A hole note is its author's (#380): he notes any course, the organiser's holes included,
+-- and never in her name.
+insert into course_hole_notes (course_id, number, text) values ('c1', 1, 'Lay up short of the creek.');
+insert into course_hole_notes (course_id, number, text) values ('c9', 1, 'His note on her other course.');
+select expect('a golfer notes any course in the library', (select count(*) from course_hole_notes where owner_id = :'bob'), 2);
+select expect('guest reads his own note and the organiser''s on the same hole',
+  (select count(*) from course_hole_notes where course_id = 'c1' and number = 1), 2);
+select expect('and none of hers on a course she hasn''t shared a day on',
+  (select count(*) from course_hole_notes where course_id = 'c9' and owner_id = :'alice'), 0);
+select refused('guest can''t write a note in the organiser''s name', $q$
+  insert into course_hole_notes (owner_id, course_id, number, text)
+    values ('11111111-1111-1111-1111-111111111111', 'c1', 2, 'Forged.') $q$);
+select refused('guest can''t hand his note to the organiser', $q$
+  update course_hole_notes set owner_id = '11111111-1111-1111-1111-111111111111' where owner_id = auth.uid() and course_id = 'c1' $q$);
 select refused('guest can''t add a tee to the shared course', $q$
   insert into tees (id, course_id, name) values ('t-guest', 'c1', 'Guest') $q$);
 select refused('guest can''t add a hole to the shared card', $q$
@@ -308,8 +320,9 @@ select expect('shared tee untouched',   (select slope from tees where id = 't1')
 select expect('shared green untouched', (select count(*) from course_greens where course_id = 'c1' and middle_lat = 45.5), 1);
 select expect('shared map untouched',   (select count(*) from course_features where course_id = 'c1' and kind = 'bunker'), 1);
 select expect('guest drew nothing',     (select count(*) from course_features where id = 'map:guest'), 0);
-select expect('shared note untouched',  (select count(*) from course_hole_notes where course_id = 'c1' and number = 1 and text like 'Blind%'), 1);
-select expect('guest noted nothing',    (select count(*) from course_hole_notes where course_id = 'c1' and number = 2), 0);
+select expect('shared note untouched',  (select count(*) from course_hole_notes where owner_id = :'alice' and course_id = 'c1' and number = 1 and text like 'Blind%'), 1);
+select expect('no note in her name',    (select count(*) from course_hole_notes where course_id = 'c1' and number = 2), 0);
+select expect('the organiser reads none of her guest''s notes', (select count(*) from course_hole_notes where owner_id = :'bob'), 0);
 select expect('roster untouched',       (select count(*) from players where group_id = 'g1'), 2);
 select expect('shared course untouched',(select count(*) from tees where course_id = 'c1'), 1);
 select expect('no press of his',        (select count(*) from presses where round_id = 'r1'), 0);
@@ -366,6 +379,15 @@ insert into auth.users (id) values (:'carol');
 insert into outing_members (outing_id, user_id) values ('o1', :'carol');
 select refused_by_key('an account that only holds a membership can''t be deleted', $q$
   delete from auth.users where id = '44444444-4444-4444-4444-444444444444' $q$);
+
+-- Another guest of her day reads her notes on its course, and not a fellow guest's (#380).
+set role authenticated;
+set request.jwt.claim.sub = :'carol';
+select expect('a guest reads the organiser''s note on the day''s course',
+  (select count(*) from course_hole_notes where owner_id = :'alice' and course_id = 'c1'), 1);
+select expect('and none of a fellow guest''s', (select count(*) from course_hole_notes where owner_id = :'bob'), 0);
+set request.jwt.claim.sub = :'gone';
+reset role;
 
 -- Read from the catalog, so a new table without the key fails here.
 select expect('every owner and member column refuses an unknown account', (

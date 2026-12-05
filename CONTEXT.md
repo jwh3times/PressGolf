@@ -72,6 +72,10 @@ _Avoid_: moderator, keeper
 One tee's hole-by-hole par, stroke index and yards. Slope and rating belong to the tee, not to its tee card.
 _Avoid_: card (a round's scorecard), scorecard
 
+**Hole note**:
+A golfer's sentence or two about one hole of a course, for their own group. It's its author's, not part of the course: they alone change it, and the guests of an outing they organise read it on that outing's course only, never on the organiser's other courses.
+_Avoid_: course note, yardage note
+
 **Organiser**:
 The account that created an outing and shares it by its code; owns the outing's group and rounds, but not its course. Of a round with no outing, the account that started it.
 _Avoid_: host, owner (owner is any row's account)

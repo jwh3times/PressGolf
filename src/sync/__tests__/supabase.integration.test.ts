@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { withNote } from '../../domain/course-map';
 import { withScoringChange } from '../../domain/course-version';
 import { makeCourse } from '../../domain/factory';
 import { fetchLibraryCourse, searchLibrary } from '../library';
@@ -330,7 +331,7 @@ describe('sync against a local Supabase stack', () => {
   });
 
   it('lets a guest into a shared outing by code, and into nothing else', async () => {
-    await signUp('ann');
+    const ann = await signUp('ann');
     const season = await pushSeason('join');
     const outing = season.outings[0];
     const { joinCode } = await hostOuting(outing.id);
@@ -351,15 +352,47 @@ describe('sync against a local Supabase stack', () => {
     // Joining makes Ben a reader of the day, not an owner of anything.
     expect(fromRows(await pullSnapshot()).groups).toEqual([]);
 
-    // He reads the course owner's hole notes and map, out of bounds limited to its holes and all, and can't add a note.
+    // He reads the organiser's hole notes, as hers, and the map, out of bounds limited to its holes and all.
     const course = season.courses.find((c) => c.id === outing.courseId)!;
     expect(course.notes.length).toBeGreaterThan(0);
     expect(course.features.some((f) => f.holes?.length)).toBe(true);
     const theirs = shared.courses.find((c) => c.id === course.id)!;
-    expect(theirs.notes).toEqual(course.notes);
+    expect(theirs.notes).toEqual(course.notes.map((note) => ({ ...note, by: ann.id })));
     expect(theirs.features).toEqual(course.features);
-    const { error } = await getSupabase()!.from('course_hole_notes').insert({ course_id: course.id, number: 9, text: 'Mine.' });
-    expect(error).not.toBeNull();
+  });
+
+  it("keeps each golfer's hole notes their own: a guest reads the organiser's, and nobody reads the guest's (#380)", async () => {
+    const ann = await signUp('ann');
+    const season = await pushSeason('notes');
+    const outing = season.outings[0];
+    const { joinCode } = await hostOuting(outing.id);
+    const course = season.courses.find((c) => c.id === outing.courseId)!;
+    const hole = course.notes[0].number;
+
+    // Ben joins her day and notes the same hole she did, from his phone, on her course.
+    const ben = await signUp('ben');
+    await joinOuting(joinCode, null, 'Ben');
+    const nothing: Documents = { groups: [], courses: [], rounds: [], outings: [], clubs: [], marks: [] };
+    const held = mergeShared(nothing, fromRows(await pullSharedOutings()));
+    const noted = { ...held, courses: held.courses.map((c) => (c.id === course.id ? { ...c, notes: withNote(c.notes, hole, 'Lay up short of the creek.') } : c)) };
+    expect(await reconcile(toRows(noted))).toMatchObject({ status: 'pushed' });
+
+    // His own pull has his note alone; the shared pull, hers alone.
+    expect((await pullSnapshot()).course_hole_notes).toEqual([{ course_id: course.id, number: hole, text: 'Lay up short of the creek.' }]);
+    const sharedNotes = fromRows(await pullSharedOutings()).courses.find((c) => c.id === course.id)!.notes;
+    expect(sharedNotes).toEqual(course.notes.map((note) => ({ ...note, by: ann.id })));
+
+    // Ann, on the same course, reads only her own: she's in no day of his.
+    await signInAs(ann);
+    expect((await pullSnapshot()).course_hole_notes.filter((note) => note.course_id === course.id)).toEqual(toRows(season).course_hole_notes.filter((note) => note.course_id === course.id));
+    expect((await pullSharedOutings()).course_hole_notes).toEqual([]);
+    const { data: his } = await getSupabase()!.from('course_hole_notes').select('text').eq('owner_id', ben.id);
+    expect(his).toEqual([]);
+
+    // A golfer in no day of either reads neither.
+    await signUp('cal');
+    const { data: seen } = await getSupabase()!.from('course_hole_notes').select('text').eq('course_id', course.id);
+    expect(seen).toEqual([]);
   });
 
   it("lets a guest push after joining: the guest's score goes up, the organiser's rows stay hers", async () => {

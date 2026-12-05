@@ -324,11 +324,16 @@ saved before #410 (storage version 3 or older) had practice marks instead: a
 live round still going at the update keeps what it showed, and the next new
 round shows advice (`tournamentFromPractice` in `src/store/persistence.ts`).
 
-The course's owner can leave a **note** on each hole (`Course.notes`, synced as
-`course_hole_notes`): plain text up to 280 characters (`MAX_NOTE`), written on
+Any golfer can leave a **note** on each hole of any course (`Course.notes`, synced
+as `course_hole_notes`): plain text up to 280 characters (`MAX_NOTE`), written on
 the hole map and shown there and in the course guide, in any round, as a
-yardage book would be. Guests of a shared outing read it. Only the course's
-owner may write one, as with every row hung from a course (see below).
+yardage book would be. A note is its author's, not the course's (#380): the server
+keys it by course, account and hole, and only its author writes it. The guests of an
+outing its author organises on that course read it too (`organiser_shares_notes`),
+and nobody else does. On the phone a note from someone else carries its author as
+`by`. The hole map shows it read only, under "From the organiser", beside the
+golfer's own. `toRows` never sends it, and `mergeShared` keeps the golfer's own notes
+as the phone has them while it takes an organiser's from the shared pull.
 
 **Draw out of bounds**, on the course editor's satellite map
 (`src/app/green-map.tsx`), draws a line along the stakes: taps add points,
@@ -708,7 +713,7 @@ cards, greens and map, and a round or outing may be played on any of them. Writi
 course's rows stays with the account that created it, which each row records as its
 `owner_id` (null once that account has gone, and read onto the phone as
 `Course.createdBy`). Anyone else changes it through the server, by
-[suggestion](#suggestions). Hole notes are still their author's, read only by their outings.
+[suggestion](#suggestions). Hole notes are their author's, read only by the guests of the days they organise (#380).
 The phone never mirrors the library: the shared pull fetches the courses it holds or
 its rounds, outings and groups point at (`coursesUsed`), and `mergeShared` takes the
 server's copy of each one someone else created, so its creator's change reaches every

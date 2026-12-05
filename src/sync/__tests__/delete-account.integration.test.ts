@@ -736,7 +736,7 @@ describe('rows older builds could write under someone else', () => {
 
     expect(await rowsHeldBy(ben)).toBe(0);
     expect(await cells()).toEqual(typedCells(ann));
-    // A hole note is its author's, and goes with them: a course is nobody's now (#378).
+    // A hole note is its author's, and goes with them, on any course (#378, #380).
     const { data: note } = await admin.from('course_hole_notes').select('owner_id').match({ course_id: day.courseId, number: 17 });
     expect(note).toEqual([]);
     for (const [table, match] of [

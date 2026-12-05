@@ -131,6 +131,14 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 >   (`docs/development.md` § Android permissions). The privacy policy's "Not collected" line now
 >   says "your photo library" rather than "photos".
 
+> **Amended 2026-12-05:** [#380](https://github.com/jwh3times/PressGolf/issues/380) changes who
+> reads a **hole note**, so the course-map row above no longer holds for notes. A note is its
+> author's, not the course's: any signed-in golfer writes their own on any course, and it is read
+> by its author and by the guests of an outing its author organises on that course, nobody else
+> (`20261205120000_hole_notes_stay_with_their_author.sql`). It is deleted when its author deletes
+> it or deletes their account; deleting a course on the phone doesn't delete the library's.
+> Nothing new is collected, so neither store answer changes.
+
 ## 2. What the third-party SDKs and services collect themselves
 
 | Party | What it says it collects | Role | Source |

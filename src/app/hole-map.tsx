@@ -9,7 +9,7 @@ import { HoleStrategyView } from '../components/HoleStrategy';
 import { TournamentSwitch, useAdvice } from '../components/TournamentRound';
 import { ModalHeader, Screen } from '../components/Screen';
 import { Body, Card, CHIP_ROW_GAP, Chip, Display, Eyebrow, Mono, Switch } from '../components/primitives';
-import { noteFor } from '../domain/course-map';
+import { noteFor, organiserNotesFor } from '../domain/course-map';
 import { yardsBetween, yardsToGreen } from '../domain/geo';
 import {
   aroundGreen,
@@ -324,7 +324,13 @@ export default function HoleMapScreen() {
         </>
       )}
 
-      <HoleNoteCard key={hole} hole={hole} note={noteFor(course.notes, hole)} onSave={(text) => store.setNote(course.id, hole, text)} />
+      <HoleNoteCard
+        key={hole}
+        hole={hole}
+        note={noteFor(course.notes, hole)}
+        organiserNotes={organiserNotesFor(course.notes, hole)}
+        onSave={(text) => store.setNote(course.id, hole, text)}
+      />
 
       {mapped && course.features.length === 0 ? (
         <Card style={styles.empty}>

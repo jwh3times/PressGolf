@@ -189,6 +189,23 @@ function startAfresh(payload: StoredPayload): StoredPayload {
   };
 }
 
+/** The first version whose hole notes say whose they are (#380). */
+const AUTHOR_VERSION = 5;
+
+/**
+ * A blob from before hole notes were their author's. A note it holds on a course
+ * someone else created came from the shared pull, so it was someone else's, though
+ * nothing on it says so; one this golfer typed there never left the phone. Each
+ * goes, so the next push doesn't send it as this golfer's own, and the next shared
+ * pull brings the organiser's back, marked.
+ */
+function unmarkedNotesGo(payload: StoredPayload): StoredPayload {
+  return {
+    ...payload,
+    courses: payload.courses.map((course) => (course.createdBy === undefined || course.notes.length === 0 ? course : { ...course, notes: [] })),
+  };
+}
+
 /**
  * Reads the dataset for the given mode. A corrupt blob is treated as empty, not fatal.
  *
@@ -203,7 +220,10 @@ export async function loadDataset(demoMode: boolean, { syncs = false }: { syncs?
     const parsed = JSON.parse(raw) as Partial<StoredPayload>;
     if (typeof parsed !== 'object' || parsed == null) throw new Error('not an object');
     const migrated = migrate(parsed);
-    return syncs && (parsed.version ?? 1) < LIBRARY_VERSION ? startAfresh(migrated) : migrated;
+    const version = parsed.version ?? 1;
+    if (!syncs) return migrated;
+    if (version < LIBRARY_VERSION) return startAfresh(migrated);
+    return version < AUTHOR_VERSION ? unmarkedNotesGo(migrated) : migrated;
   } catch {
     // Losing a round hurts, but refusing to open at all hurts more.
     return { version: STORAGE_VERSION, ...EMPTY_DATA };

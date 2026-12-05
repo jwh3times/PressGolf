@@ -16,8 +16,9 @@
  * phone has them, unless the server's copy is on a newer version, as after an
  * approved suggestion (#381): the highest version wins.
  */
+import { isOwnNote } from '../domain/course-map';
 import { currentVersion } from '../domain/course-version';
-import type { Course, Group, Outing, Round } from '../domain/types';
+import type { Course, Group, HoleNote, Outing, Round } from '../domain/types';
 import type { Documents } from './rows';
 
 function mergeById<T extends { id: string }>(local: T[], incoming: T[]): T[] {
@@ -40,10 +41,14 @@ function mergeCourses(local: Course[], incoming: Course[], keep: ReadonlySet<str
   let changed = false;
   const merged = local.map((course) => {
     const there = theirs.get(course.id);
-    if (!there || JSON.stringify(there) === JSON.stringify(course)) return course;
-    if (keep.has(course.id) && currentVersion(there) <= currentVersion(course)) return course;
+    if (!there) return course;
+    // A hole note isn't part of the course (#380): this account's stay as the phone has
+    // them, and an organiser's are whatever the shared pull has now.
+    const kept = keep.has(course.id) && currentVersion(there) <= currentVersion(course);
+    const next = withNotes(kept ? course : there, [...course.notes.filter(isOwnNote), ...there.notes.filter((note) => !isOwnNote(note))]);
+    if (JSON.stringify(next) === JSON.stringify(course)) return course;
     changed = true;
-    return there;
+    return next;
   });
   const held = new Set(local.map((course) => course.id));
   for (const course of incoming) {
@@ -52,6 +57,15 @@ function mergeCourses(local: Course[], incoming: Course[], keep: ReadonlySet<str
     changed = true;
   }
   return changed ? merged : local;
+}
+
+/** `course` with these notes, in hole order, this account's first on a hole; `course` itself if they're its own. */
+function withNotes(course: Course, notes: HoleNote[]): Course {
+  const ordered = notes
+    .map((note, index) => ({ note, index }))
+    .sort((a, b) => a.note.number - b.note.number || a.index - b.index)
+    .map(({ note }) => note);
+  return JSON.stringify(ordered) === JSON.stringify(course.notes) ? course : { ...course, notes: ordered };
 }
 
 const NONE: ReadonlySet<string> = new Set();

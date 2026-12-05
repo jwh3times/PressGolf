@@ -55,6 +55,9 @@ async function selectAll(
   }
 }
 
+/** The tables whose rows the phone keeps with no account on its own: a row that names one is someone else's. */
+const ACCOUNT_LEFT_OFF_ITS_OWN: ReadonlySet<keyof Snapshot> = new Set(['courses', 'rounds', 'course_hole_notes']);
+
 /** Everything this account owns, as it currently stands on the server. */
 export async function pullSnapshot(): Promise<Snapshot> {
   const supabase = getSupabase();
@@ -69,8 +72,9 @@ export async function pullSnapshot(): Promise<Snapshot> {
     // would let one phone delete another's card the moment it fell behind.
     const rows = await selectAll(supabase, table, conflictTarget(table), (query) => query.eq('owner_id', ownerId));
     // Its own, every one: the phone keeps no creator on a course of its own (#381), nor an
-    // organiser on a round of its own (#379). Copies, so the rows as read are left as they were.
-    const kept = table === 'courses' || table === 'rounds' ? rows.map(({ owner_id: _own, ...row }) => row) : rows;
+    // organiser on a round of its own (#379), nor an author on a note of its own (#380).
+    // Copies, so the rows as read are left as they were.
+    const kept = ACCOUNT_LEFT_OFF_ITS_OWN.has(table) ? rows.map(({ owner_id: _own, ...row }) => row) : rows;
     (snapshot[table] as unknown as Record<string, unknown>[]).push(...kept);
   }
   return snapshot;
@@ -90,7 +94,7 @@ export async function pullSnapshot(): Promise<Snapshot> {
 export async function pullSharedOutings(heldCourses: readonly string[] = []): Promise<Snapshot> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('This build has no server configured.');
-  await requireUserId();
+  const ownerId = await requireUserId();
 
   const snapshot = emptySnapshot();
   const add = readerInto(supabase, snapshot);
@@ -102,10 +106,11 @@ export async function pullSharedOutings(heldCourses: readonly string[] = []): Pr
   const outingIds = (memberships ?? []).map((m) => m.outing_id as string);
   if (outingIds.length > 0) await addOutings(snapshot, add, outingIds);
 
-  // The courses, from the library. A hole note is still its author's, and comes only
-  // with a shared day's course.
+  // The courses, from the library. A hole note is its author's (#380): the organiser's
+  // come with a shared day's course. This account's own come with its own pull.
   await addCourses(add, [...new Set([...snapshot.outings.map((o) => o.course_id), ...heldCourses])]);
   await add('course_hole_notes', 'course_id', [...new Set(snapshot.outings.map((o) => o.course_id))]);
+  snapshot.course_hole_notes = snapshot.course_hole_notes.filter((note) => note.owner_id !== ownerId);
 
   return snapshot;
 }
@@ -231,7 +236,8 @@ export async function pushSnapshot(
       for (const key of options.prune[table]) {
         let query = supabase.from(table).delete();
         for (const [column, value] of Object.entries(key)) {
-          query = query.eq(column, value as string | number);
+          // A row the phone holds as its own names no account (#380): it's this one.
+          query = query.eq(column, column === 'owner_id' ? ownerId : (value as string | number));
         }
         const { error } = await query;
         if (error) throw new Error(`${table}: ${error.message}`);
@@ -318,8 +324,8 @@ function sendable(rows: Snapshot, held: Held): Snapshot {
   };
 }
 
-/** The tables that hang from a course, by the column naming it. */
-const COURSE_CHILDREN = ['tees', 'tee_holes', 'course_greens', 'course_features', 'course_hole_notes', 'course_versions'] as const;
+/** The tables that hang from a course, by the column naming it. A hole note doesn't: it's its author's (#380). */
+const COURSE_CHILDREN = ['tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'] as const;
 
 /**
  * `local` with the server's rows for each of this account's courses the server has on

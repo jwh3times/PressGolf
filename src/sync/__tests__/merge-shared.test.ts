@@ -148,6 +148,40 @@ describe('mergeShared, for the course library (#378)', () => {
   });
 });
 
+describe('mergeShared, for hole notes (#380)', () => {
+  const library = makeTestCourse();
+  const mineNote = { number: 3, text: 'Lay up short of the creek.' };
+  const organisers = { number: 3, text: 'Blind tee shot, aim at the steeple.', by: 'organiser-account' };
+  const notesOn = (documents: Documents, id: string) => documents.courses.find((c) => c.id === id)!.notes;
+
+  it("keeps this account's notes on a course someone else created when the library's copy comes in", () => {
+    const mine = { ...local(), courses: [...local().courses, { ...library, notes: [mineNote] }] };
+    const merged = mergeShared(mine, { ...NOTHING, courses: [{ ...library, name: 'Renamed by its creator', notes: [organisers] }] });
+    expect(notesOn(merged, library.id)).toEqual([mineNote, organisers]);
+    expect(merged.courses.find((c) => c.id === library.id)!.name).toBe('Renamed by its creator');
+  });
+
+  it("takes an organiser's notes on a course this account created, and leaves the rest as the phone has it", () => {
+    const mine = local();
+    const own = { ...mine.courses[0], notes: [mineNote] };
+    const holding = { ...mine, courses: [own, ...mine.courses.slice(1)] };
+    const merged = mergeShared(holding, { ...NOTHING, courses: [{ ...own, name: 'Older, on the server', notes: [organisers] }] }, new Set([own.id]));
+    expect(merged.courses[0]).toEqual({ ...own, notes: [mineNote, organisers] });
+    expect(changesAnything(holding, merged)).toBe(true);
+  });
+
+  it("drops an organiser's note the shared pull no longer has, as once the day is over", () => {
+    const mine = { ...local(), courses: [...local().courses, { ...library, notes: [mineNote, organisers] }] };
+    const merged = mergeShared(mine, { ...NOTHING, courses: [library] });
+    expect(notesOn(merged, library.id)).toEqual([mineNote]);
+  });
+
+  it('changes nothing when the notes are as the phone has them', () => {
+    const mine = { ...local(), courses: [...local().courses, { ...library, notes: [mineNote, organisers] }] };
+    expect(mergeShared(mine, { ...NOTHING, courses: [{ ...library, notes: [organisers] }] })).toBe(mine);
+  });
+});
+
 describe('changesAnything', () => {
   it('is false when the merge was a no-op', () => {
     const mine = local();

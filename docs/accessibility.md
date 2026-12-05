@@ -176,8 +176,10 @@ substitute for assistive-technology use on both platforms.
   sentence ("Right: bad. Water, 260–290 off the tee."), and the grade's colour
   only backs up its name, which is always written. axe checks the grades'
   colours in every base theme on the web build. Each hole in the course guide
-  is one button named by what it shows: its par, yards, summary, aiming advice
-  and note. The tournament-round switch (#410) shows its saved state. Turning it
+  is one button named by what it shows: its par, yards, summary, aiming advice,
+  the golfer's note and any from the organiser of a day they're in (#380). The
+  hole map shows the organiser's under "From the organiser", above the golfer's
+  own. The tournament-round switch (#410) shows its saved state. Turning it
   on needs no confirming; in a round it stays on while the Rule is explained,
   until "Show advice in this round" is pressed. On New round, its reminder is
   text under the switch while it's off.
