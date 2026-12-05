@@ -494,9 +494,13 @@ export function toRows(documents: Documents): Snapshot {
   // What `move-notices` marked stays on the phone: a detached day, and a moved
   // group unless a round or outing still syncing uses it. A course never moves:
   // it stays in the course library for everyone (#378).
-  const outings = documents.outings.filter((outing) => !outing.detached);
+  // So does a course the admin deleted while a round here was on it, with what's on it (#382).
+  const removed = new Set(documents.courses.filter((course) => course.removed).map((course) => course.id));
+  const outings = documents.outings.filter((outing) => !outing.detached && !removed.has(outing.courseId));
   const detached = new Set(documents.outings.filter((outing) => outing.detached).map((outing) => outing.id));
-  const rounds = documents.rounds.filter((round) => round.outingId === null || !detached.has(round.outingId));
+  const rounds = documents.rounds.filter(
+    (round) => (round.outingId === null || !detached.has(round.outingId)) && !removed.has(round.courseId),
+  );
   const usedGroups = new Set([...rounds, ...outings].map((day) => day.groupId));
   const groups = documents.groups.filter((group) => !group.phoneOnly || usedGroups.has(group.id));
 
@@ -526,7 +530,7 @@ export function toRows(documents: Documents): Snapshot {
     });
   }
 
-  for (const course of documents.courses) {
+  for (const course of documents.courses.filter((c) => !removed.has(c.id))) {
     out.courses.push({
       id: course.id,
       name: course.name,

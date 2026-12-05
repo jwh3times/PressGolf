@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
+import type { Course } from '../domain/types';
+import { followRemovals, type CourseRemoval } from './course-removals';
+import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
 import { changesAnything, mergeShared } from './merge-shared';
 import { applyFollowed, applyMoveNotices, followMoveNotices, keepingPhoneOnly, type MoveNotice } from './move-notices';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents, type SeenCells, type Snapshot } from './rows';
@@ -62,12 +64,14 @@ export function useDataSync(options: {
   onSharedData: (documents: Documents) => void;
   /** An organiser's account went: applies these to what the store holds, then takes these days from the server. */
   onMoveNotices: (notices: MoveNotice[], taken: Documents) => void;
+  /** The admin removed courses the phone holds (#382): applies these with `followRemovals` to what the store holds. */
+  onCourseRemovals: (removals: CourseRemoval[], library: Course[]) => void;
   /** The shared cells as this phone last took them, saved from the last `onSeen`. */
   seen: SeenCells | null;
   /** The phone has caught up with a pull: to save with the documents. */
   onSeen: (cells: SeenCells) => void;
 }): DataSync {
-  const { enabled, documents, onAdoptRemote, onSharedData, onMoveNotices, seen, onSeen } = options;
+  const { enabled, documents, onAdoptRemote, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen } = options;
   const [state, setState] = useState<SyncState>(OFF);
 
   // What we believe the server is holding. Later pushes diff against this to
@@ -84,6 +88,7 @@ export function useDataSync(options: {
   const adopt = useRef(onAdoptRemote);
   const shared = useRef(onSharedData);
   const moved = useRef(onMoveNotices);
+  const removed = useRef(onCourseRemovals);
   const seenLast = useRef(seen);
   const caughtUp = useRef(onSeen);
   const latest = useRef(documents);
@@ -92,10 +97,11 @@ export function useDataSync(options: {
     adopt.current = onAdoptRemote;
     shared.current = onSharedData;
     moved.current = onMoveNotices;
+    removed.current = onCourseRemovals;
     seenLast.current = seen;
     caughtUp.current = onSeen;
     latest.current = documents;
-  }, [onAdoptRemote, onSharedData, onMoveNotices, seen, onSeen, documents]);
+  }, [onAdoptRemote, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen, documents]);
 
   const fail = useCallback((error: unknown) => {
     setState({
@@ -108,16 +114,26 @@ export function useDataSync(options: {
   // Before every push, on both paths below. An organiser's day that's gone makes a
   // push throw, and it would never reach a pull that told it. It only pulls the shared
   // outings if the notices would change something. Null if sync went off meanwhile.
-  const followNotices = useCallback(async (held: Documents, stillOn: () => boolean) => {
+  // A course the admin removed (#382) goes first: the server refuses it back.
+  const followServer = useCallback(async (start: Documents, stillOn: () => boolean) => {
+    const removals = await pullCourseRemovals(heldCourses(start));
+    if (!stillOn()) return null;
+    const missing = [...new Set(removals.map((r) => r.kept))].filter((id): id is string => id !== null && !start.courses.some((c) => c.id === id));
+    const library = missing.length > 0 ? fromRows(await pullLibraryCourses(missing)).courses : [];
+    if (!stillOn()) return null;
+    const held = followRemovals(start, removals, library);
+    if (held !== start) removed.current(removals, library);
+    const removing = { removals, library };
+
     const notices = await pullMoveNotices();
     if (!stillOn()) return null;
-    const nothing = { held, notices: [] as MoveNotice[], taken: NOTHING_TAKEN };
+    const nothing = { held, notices: [] as MoveNotice[], taken: NOTHING_TAKEN, ...removing };
     if (applyMoveNotices(held, notices) === held) return nothing;
     const incoming = fromRows(await pullSharedOutings(heldCourses(held)));
     if (!stillOn()) return null;
     const followed = followMoveNotices(held, notices, incoming);
     if (followed.held !== held) moved.current(followed.notices, followed.taken);
-    return followed;
+    return { ...followed, ...removing };
   }, []);
 
   // Pull, and either adopt what is there or send ours up.
@@ -175,7 +191,7 @@ export function useDataSync(options: {
       try {
         // The documents as they are now, through the ref: this runs once per
         // session, and the effect below follows the data from then on.
-        const read = await followNotices(latest.current, () => !cancelled);
+        const read = await followServer(latest.current, () => !cancelled);
         if (!read) return;
         await contact(read.held, () => !cancelled);
         if (cancelled) return;
@@ -190,7 +206,7 @@ export function useDataSync(options: {
     return () => {
       cancelled = true;
     };
-  }, [enabled, fail, followNotices, contact]);
+  }, [enabled, fail, followServer, contact]);
 
   // Everything after that: push what changed, debounced.
   useEffect(() => {
@@ -211,9 +227,9 @@ export function useDataSync(options: {
         setState((prev) => ({ ...prev, status: 'syncing' }));
         try {
           const stillOn = () => session.current === started;
-          const read = await followNotices(documents, stillOn);
+          const read = await followServer(documents, stillOn);
           if (!read) return;
-          const { held, notices, taken } = read;
+          const { held, notices, taken, removals, library } = read;
           if (held === documents) {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
@@ -238,8 +254,8 @@ export function useDataSync(options: {
           sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
           if (session.current !== started) return;
           const incoming = fromRows(sharedHas.current);
-          // The store may not have rendered the notices yet.
-          const current = applyFollowed(latest.current, notices, taken);
+          // The store may not have rendered the notices, or the removals, yet.
+          const current = followRemovals(applyFollowed(latest.current, notices, taken), removals, library);
           const merged = mergeShared(current, incoming, createdCourses(serverHas.current));
           if (changesAnything(current, merged)) shared.current(merged);
           caughtUp.current(seenIn(sharedHas.current));
@@ -257,7 +273,7 @@ export function useDataSync(options: {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [enabled, documents, fail, followNotices, contact]);
+  }, [enabled, documents, fail, followServer, contact]);
 
   const settle = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
