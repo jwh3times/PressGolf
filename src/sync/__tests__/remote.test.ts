@@ -1,4 +1,4 @@
-import { emptySnapshot, seenIn, TABLES, type SeenCells, type Snapshot } from '../rows';
+import { emptySnapshot, fromRows, seenIn, TABLES, type SeenCells, type Snapshot } from '../rows';
 import { getSupabase, requireUserId } from '../supabase';
 import { pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 
@@ -398,6 +398,17 @@ describe('reconcile', () => {
     expect(pulled.courses).toEqual([{ id: 'c1', name: 'Mine', created_at: 1, lat: null, lng: null }]);
     // The rows as read are left as they were.
     expect(remote.courses[0].owner_id).toBe('owner-1');
+  });
+
+  it("pulls this account's own rounds with no organiser on them: absent means its own (#379)", async () => {
+    const remote = emptySnapshot();
+    const round = { id: 'r1', group_id: 'g1', course_id: 'c1', outing_id: null, name: 'Mine', tee_time: null, status: 'active' as const, tee_id: null, started_at: 1, completed_at: null };
+    remote.rounds.push({ ...round, owner_id: 'owner-1' });
+    mockGetSupabase.mockReturnValue(reconciliationClient(remote) as never);
+    const pulled = await pullSnapshot();
+    expect(pulled.rounds).toEqual([round]);
+    expect(fromRows(pulled).rounds[0]).not.toHaveProperty('organiser');
+    expect(remote.rounds[0].owner_id).toBe('owner-1');
   });
 
   it("knows a shared day's rows before pushing: sends the guest's card edit, and none of the organiser's day", async () => {

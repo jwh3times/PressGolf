@@ -395,8 +395,9 @@ export interface Round {
   courseVersion?: number;
   /**
    * The account that owns it, as the server has it (#379): the organiser, the only one
-   * who changes it. Absent on a round only this phone has, which is its own; a guest's
-   * phone holds the organiser's. Null once that account has gone.
+   * who changes it. Absent on a round of this account's own, as a course's creator is: the
+   * pull of its own rows leaves it off. A guest's phone holds the organiser's, with it on.
+   * Null once that account has gone.
    */
   organiser?: string | null;
   /** Each player's tee when it differs from the round's. */

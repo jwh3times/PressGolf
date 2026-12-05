@@ -86,7 +86,8 @@ outing still being played, since an outing's field pots read one version for the
 whole day. It refuses when a group of the day was posted on an earlier version, or a
 tee the day plays from has left the course, and the tab says which. Pops stay as
 stored until the organiser recalculates them. Whose a round is comes from its row's
-`owner_id` (`Round.organiser`, absent on a round only this phone has), so a guest's
+`owner_id` (`Round.organiser`, absent on a round of this account's own, as
+`Course.createdBy` is), so a guest's
 phone shows only which version the round plays. A posted or abandoned round never
 moves, and the server refuses changing a posted round's `course_version`
 (`posted_round_keeps_its_version`). Reopening one from History makes it a round being
