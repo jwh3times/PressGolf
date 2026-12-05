@@ -89,3 +89,8 @@ and what has gone wrong.
 - `check: Apply migrations to Supabase`, on the merge commit: CI's `migrate` job, which runs on a
   push to `main` once the jobs it needs pass, pushes pending migrations and deploys the Edge
   Functions ([Testing and CI](../testing-and-ci.md#pull-request-ci)).
+- On a merge that changes `site/`, the `Workers Builds: pressgolf-site` check on the merge commit
+  (`land.mjs runs --check "Workers Builds: pressgolf-site"`): Cloudflare's Workers Builds deploys
+  the support site, and reports that check, only when a push to `main` touches its build watch path,
+  `site/*` ([Support and privacy site](../testing-and-ci.md#support-and-privacy-site)). A merge that
+  leaves `site/` alone deploys nothing there, so there is nothing to wait for.

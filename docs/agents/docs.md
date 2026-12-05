@@ -70,7 +70,8 @@
   including Dependabot and store builds, and the deploys `land` watches after a merge
   (`## Deploys`); checks, stacks and tools on a development machine. **When:** a lesson is learned
   that no script or test enforces, or a command or check they quote changes; a merge starts a
-  deploy or stops starting one (a job or workflow that runs on a push to `main`: `## Deploys`).
+  deploy or stops starting one (a job, a workflow or an outside service such as Cloudflare's
+  Workers Builds that runs on a push to `main`: `## Deploys`).
 - `docs/agents/dependabot.md` — what reviewing a Dependabot PR takes here, for the `dependabot`
   skill: the groups and ignores, the install, the gates, and the fixes that have worked. **When:**
   `.github/dependabot.yml`, a workflow's toolchain pin, job or `with:` inputs, the Expo SDK, or a
