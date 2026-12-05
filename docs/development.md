@@ -683,6 +683,21 @@ without asking: board, field and label listings (`gh project item-list`,
 a script exactly, never `npm run *` or another wildcard that can run arbitrary
 code. Codex has no counterpart list.
 
+**The guard hook.** `.claude/settings.json` also registers `scripts/guard.mjs`
+as two hooks, written there by `scripts/sync-agents.mjs`: a `PreToolUse` hook
+on the shell and edit tools (`Bash`, `PowerShell`, `Edit`, `Write`,
+`MultiEdit`, `NotebookEdit`), and a `PostToolUse` hook on edits (`Write`,
+`Edit`, `MultiEdit`) that runs it with `--post`. Before a call, it denies or
+asks about risky git and `gh` commands (a force-push, a push to `main`,
+discarding uncommitted work), edits to generated or installed skill files, and
+the commands and protected paths this repository adds in
+[`docs/agents/guard.md`](agents/guard.md), which owns that list. It only warns
+about Windows shell hazards. After an edit, it warns when the file now holds a
+NUL byte. A denied command or edit comes from this hook, not from a permission
+prompt: the `permissions` lists above never deny anything. Its own questions
+name the rule's reason. Follow the fix the reason gives rather than adding a
+permission rule. Codex has no counterpart hook.
+
 **`supabase` needs the local stack, with Studio.** It shows as failed until
 `npx supabase start` is up. Reconnect it from `/mcp` in Claude Code, or start a
 new Codex session. It points at the `MCP_URL` that `supabase start` prints,
