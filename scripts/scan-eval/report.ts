@@ -45,7 +45,8 @@ function barText(verdict: ScoresVerdict): string {
   const wrongRate = rate(wrong, filled, !verdict.wrongMet, 10, true);
   const filledRate = rate(filledScores, scores, !verdict.filledMet, 850, false);
   const wrongs = filled === 0 ? 'Nothing filled' : `${wrong} of ${filled} filled boxes wrong (${wrongRate})`;
-  const filledText = scores === 0 ? 'no scores on the card' : `${filledScores} of ${scores} scores filled (${filledRate})`;
+  // Every finished card's answer holds a score, so a finished card always has some.
+  const filledText = `${filledScores} of ${scores} scores filled (${filledRate})`;
   return `${wrongs}, ${met(verdict.wrongMet)} the bar of 1 in 100; ${filledText}, ${met(verdict.filledMet)} the bar of 85%.`;
 }
 

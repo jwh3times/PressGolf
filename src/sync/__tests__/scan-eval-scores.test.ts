@@ -23,6 +23,11 @@ describe('a finished card’s answer file', () => {
     expect(checkCardAnswer({ holeCount: 9, rows })).toEqual({ ok: true, mode: 'scores', answer: { holeCount: 9, rows } });
   });
 
+  it('takes an eighteen-hole card’s strokes', () => {
+    const rows = [{ name: 'JH', strokes: strokes(18, (i) => (i === 17 ? null : 4)) }];
+    expect(checkCardAnswer({ holeCount: 18, rows })).toEqual({ ok: true, mode: 'scores', answer: { holeCount: 18, rows } });
+  });
+
   it('is told from a course card’s answer by its rows', () => {
     const tee = { name: 'Blue', slope: null, rating: null, yards: null, par: strokes(9, () => 4), strokeIndex: null };
     expect(checkCardAnswer({ holeCount: 9, tees: [tee] })).toMatchObject({ ok: true, mode: 'teeCard', answer: { holeCount: 9 } });
@@ -191,8 +196,16 @@ describe('finished cards against the bar spec #461 sets', () => {
     expect(scoresAgainstBar([scored(84, 15, 1, 1)])).toEqual({ filled: 86, wrong: 2, scores: 100, filledScores: 85, wrongMet: false, filledMet: true });
   });
 
-  it('fails a run that filled nothing', () => {
+  it('fails a run that filled nothing, or scored no finished card', () => {
     expect(scoresAgainstBar([scored(0, 17, 0)])).toMatchObject({ filled: 0, wrong: 0, wrongMet: false, filledMet: false });
+    expect(scoresAgainstBar([])).toMatchObject({ scores: 0, wrongMet: false, filledMet: false });
+  });
+
+  it('leaves the finished cards’ total out of a run of course cards alone', () => {
+    const tees = { right: 29, blank: 0, wrong: 0, wrongs: [], teesMissing: [], teesExtra: [] };
+    expect(reportOf([{ name: 'tees', outcome: 'read', mode: 'teeCard', score: tees }])).toBe(
+      ['tees: read. 29 right, 0 blank, 0 wrong.', '', 'Course cards in total: 29 right (100%), 0 blank (0%), 0 wrong (0%), of 29 values.'].join('\n'),
+    );
   });
 
   it('is reported per card and in total, beside the course cards, with each wrong score and each row the scan missed', () => {
@@ -221,9 +234,12 @@ describe('finished cards against the bar spec #461 sets', () => {
     const line = (score: ReturnType<typeof scored>) => reportOf([{ name: 'c', outcome: 'read', mode: 'scores', score }]).split('\n').at(-1);
     expect(line(scored(99, 0, 1))).toBe('Finished cards in total: 1 of 100 filled boxes wrong (1.0%), meeting the bar of 1 in 100; 100 of 100 scores filled (100.0%), meeting the bar of 85%.');
     expect(line(scored(85, 15, 0))).toContain('85 of 100 scores filled (85.0%), meeting the bar of 85%.');
-    // Away from the bar a rate is rounded to the nearest: 1 in 9 is 11.11%, 2 of 3 is 66.67%.
+    // Away from the bar a rate is rounded to the nearest, whether it meets the bar or not:
+    // 1 in 9 is 11.11%, 2 of 3 is 66.67%, 1 in 300 is 0.33%, 16 of 18 is 88.89%.
     expect(line(scored(8, 0, 1))).toContain('1 of 9 filled boxes wrong (11.1%)');
     expect(line(scored(2, 1, 0))).toContain('2 of 3 scores filled (66.7%)');
+    expect(line(scored(299, 0, 1))).toContain('1 of 300 filled boxes wrong (0.3%), meeting');
+    expect(line(scored(16, 2, 0))).toContain('16 of 18 scores filled (88.9%), meeting');
     // 1 in 99 is 1.01%, and 1699 of 1999 is 84.99%: each is shown rounded away from the bar, never onto it.
     expect(line(scored(98, 0, 1))).toContain('1 of 99 filled boxes wrong (1.1%), missing the bar of 1 in 100');
     expect(line(scored(1699, 300, 0))).toContain('1699 of 1999 scores filled (84.9%), missing the bar of 85%.');
