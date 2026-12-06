@@ -131,8 +131,8 @@ volatile service prices or quotas outside a dated research note.
 - EAS profiles: the `build` and `submit` keys in `eas.json`
 - Env vars: `.env.op`; `process.env` in `app.config.js`, `src/` and `scripts/`; `Deno.env.get`
   in `supabase/functions/`. A variable the platform sets needs no entry: the Actions runner's
-  `GITHUB_` ones, the shell's `PATH`, the Edge runtime's `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
-  `SUPABASE_SERVICE_ROLE_KEY`
+  `GITHUB_` ones, the shell's `PATH`, Windows' `SYSTEMROOT`, the bundler's and Jest's `NODE_ENV`,
+  the Edge runtime's `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
 - Routes: `src/app/**/*.tsx`
 - Native flows: `.maestro/flows/*.yml`
 - Repository layout: `src/*/`, `scripts/*`, `.maestro/*` against `docs/architecture.md`
