@@ -27,12 +27,17 @@ describe('the request read-scorecard takes', () => {
     expect(checkRequest({ mode: 'teeCard', images: [photo, photo, photo, photo] })).toMatchObject({ ok: true });
   });
 
+  it('takes a finished card’s photos in scores mode (#462)', () => {
+    expect(checkRequest({ mode: 'scores', images: [photo] })).toEqual({ ok: true, mode: 'scores', images: [photo] });
+    expect(checkRequest({ mode: 'scores', images: [photo, photo, photo, photo, photo] })).toMatchObject({ ok: false });
+  });
+
   it('refuses no photos, more than 4, and no mode or another one', () => {
     expect(checkRequest({ mode: 'teeCard', images: [] })).toEqual({ ok: false, reason: 'Send one to 4 photos of one card.' });
     expect(checkRequest({ mode: 'teeCard', images: [photo, photo, photo, photo, photo] })).toMatchObject({ ok: false });
     expect(checkRequest({ mode: 'teeCard' })).toMatchObject({ ok: false });
-    expect(checkRequest({ images: [photo] })).toEqual({ ok: false, reason: 'Say which mode to read in: teeCard.' });
-    expect(checkRequest({ mode: 'scores', images: [photo] })).toMatchObject({ ok: false });
+    expect(checkRequest({ images: [photo] })).toEqual({ ok: false, reason: 'Say which mode to read in: teeCard or scores.' });
+    expect(checkRequest({ mode: 'yardage', images: [photo] })).toMatchObject({ ok: false });
     expect(checkRequest(null)).toMatchObject({ ok: false });
   });
 

@@ -72,6 +72,10 @@ _Avoid_: moderator, keeper
 One tee's hole-by-hole par, stroke index and yards. Slope and rating belong to the tee, not to its tee card.
 _Avoid_: card (a round's scorecard), scorecard
 
+**Read score**:
+A score filled in from a photo of a round's card, which the golfer hasn't yet changed or vouched for by saving the card. Once the card is saved, it's a score like any other.
+_Avoid_: scanned score, OCR score, unverified score
+
 **Hole note**:
 A golfer's sentence or two about one hole of a course, for their own group. It's its author's, not part of the course: they alone change it, and the guests of an outing they organise read it on that outing's course only, never on the organiser's other courses.
 _Avoid_: course note, yardage note

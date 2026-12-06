@@ -1135,24 +1135,32 @@ A maintainer handles an emailed request with the same clean-up function; see
 ## Reading a scorecard
 
 The `read-scorecard` Edge Function (`supabase/functions/read-scorecard/`, #384)
-reads photos of a course's scorecard into a draft of its tees. The app calls it when
-a golfer [scans a scorecard](#scanning-a-scorecard), and its reading fills
-[a new course](#a-new-course).
+reads photos of a scorecard in one of two modes. In `teeCard` mode it reads a
+course's printed card into a draft of its tees: the app calls it when a golfer
+[scans a scorecard](#scanning-a-scorecard), and its reading fills
+[a new course](#a-new-course). In `scores` mode (#462, spec #461) it reads the
+handwritten scores on a finished card, for filling a card round; no screen
+calls it yet, until the scan eval shows it reads handwriting well enough (#464).
 
 - **The request.** A `POST` with the golfer's bearer token and
-  `{ mode: 'teeCard', images: [{ mediaType, data }] }`: 1 to 4 photos of one
+  `{ mode: 'teeCard' | 'scores', images: [{ mediaType, data }] }`: 1 to 4 photos of one
   card, JPEG, PNG or WebP, as base64, each under 5 MB. The body is capped while
   it's read, so an oversized one is refused (`413`) however it's sent. The
   function verifies the token itself (`verify_jwt = false`), like
   `delete-account`.
-- **The reply.** An `outcome`: `read` (`200`, with `card` and `scansLeft`),
-  `unreadable` (`422`, with `scansLeft`), `limit` (`429`, with a reason),
-  `bad-request` (`400` or `413`), `not-signed-in` (`401`), `unavailable` (`503`,
-  no reader configured) or `failed` (`502` or `500`). `card` is
-  `{ holeCount: 9 | 18, tees: [{ name, slope, rating, holes: [{ number, par, strokeIndex, yards }] }] }`.
-- **The model.** Claude Haiku 5.5 (`claude-haiku-5-5`), through the Anthropic SDK
-  with the function's `ANTHROPIC_API_KEY`, asked for a JSON-schema structured
-  output (`model.ts` is the port). Structured output can't hold a value to a
+- **The reply.** An `outcome`: `read` (`200`, with `scansLeft` and, by mode,
+  `card` or `rows`), `unreadable` (`422`, with `scansLeft`), `limit` (`429`, with
+  a reason), `bad-request` (`400` or `413`), `not-signed-in` (`401`), `unavailable`
+  (`503`, no reader configured) or `failed` (`502` or `500`). `card` is
+  `{ holeCount: 9 | 18, tees: [{ name, slope, rating, holes: [{ number, par, strokeIndex, yards }] }] }`;
+  `rows` is `[{ name, holes: [{ number, strokes }], written: { out, in, total }, disagree }]`.
+  The `unreadable` and `limit` reasons name what to type in instead: the course,
+  or the scores.
+- **The model.** Each mode names its own (`MODELS` in `model.ts`, the port); both
+  are Claude Haiku 5.5 (`claude-haiku-5-5`) for now, and the scores mode alone may
+  move to a larger Claude model on the scan eval's evidence (#464). It's called
+  through the Anthropic SDK with the function's `ANTHROPIC_API_KEY`, asked for a
+  JSON-schema structured output in the mode's schema. Structured output can't hold a value to a
   range, so `draftFrom` (`supabase/functions/_shared/tees.ts`, which `card.ts`
   re-exports and [`course-lookup`](#looking-a-course-up-online) shares) checks
   every one itself and leaves a value null rather than
@@ -1162,9 +1170,21 @@ a golfer [scans a scorecard](#scanning-a-scorecard), and its reading fills
   18-hole scale are ranked into 1–9. A missing hole count is inferred from the
   hole rows; at most 12 tees are kept. A reading with no tee, or no way to tell 9
   holes from 18, is `unreadable`.
+- **The scores mode's checks.** The model reads the printed hole numbers, then
+  each handwritten row's name as written, its gross strokes in column order and
+  its written OUT, IN and TOTAL; it's told to ignore stroke dots, circles, putts,
+  nets and press marks, and to give null for a blank, a dash, an X, a crossing-out
+  or anything unclear. `scoresFrom` (`scores.ts`) never guesses a score, since a
+  misread one settles money: a stroke outside 1–15 is left out, and so is a
+  column whose hole number can't be read, couldn't be a hole or is another
+  column's too; with no hole number read at all, the columns go in order from
+  hole 1. A row with no stroke left is dropped, at most 12 rows are kept, and a
+  reading with none is `unreadable`. A written total is compared with the holes
+  it covers (OUT 1–9, IN 10–18, TOTAL 1–9 or 1–18 by the card) only when every
+  one of them was read, and a disagreement is flagged in `disagree`, never
+  resolved: which is wrong is the golfer's to say.
 - **The daily limit.** Each account gets 10 scans a UTC day, one scan however
-  many photos, counted in `scorecard_scans (account, day, scans)` and shared with
-  the later scores mode (#255). The table has row-level security on and no
+  many photos, in either mode, counted in `scorecard_scans (account, day, scans)`. The table has row-level security on and no
   policy, and is revoked from every client role; only the service role executes
   its two `security definer` functions. `take_scorecard_scan(target)` takes one
   atomically before the call and returns the scans left, or null when they're used
@@ -1179,7 +1199,7 @@ a golfer [scans a scorecard](#scanning-a-scorecard), and its reading fills
 - **The fake model.** On the local stack (`SUPABASE_URL` over plain http) with
   `READ_SCORECARD_FAKE_MODEL=on` in `supabase/functions/.env`, which only the local
   stack loads (#402), the function reads with a fake that needs no
-  key: each "photo" is the reading itself, as JSON, and `{"readerDown": true}`
+  key, in either mode: each "photo" is the reading itself, as JSON, and `{"readerDown": true}`
   stands for a model that can't be reached. A hosted project is served over https,
   so it never gets the fake; with neither the fake nor a key, the function answers
   `unavailable`. Setup is in [Edge Functions](development.md#edge-functions).

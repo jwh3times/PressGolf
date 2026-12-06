@@ -1,18 +1,21 @@
 // The port between `read-scorecard` and whatever reads the photos (#384).
 //
-// In production that is Claude Haiku 5.5, through Anthropic's API with the function's
-// own key, asked for the card in `CARD_SCHEMA`. On the local stack it's `fakeReader`,
-// which needs no key and costs nothing: a test writes the reading it wants, as JSON,
-// in place of the first photo's bytes. Either way the function checks what comes back
-// (`draftFrom`), so the fake can hand it unreadable and out-of-range values too.
+// In production that is a Claude model, through Anthropic's API with the function's own
+// key, asked for the card in the mode's schema: `CARD_SCHEMA` for a tee card,
+// `SCORES_SCHEMA` for a finished card's scores (#462). On the local stack it's
+// `fakeReader`, which needs no key and costs nothing: a test writes the reading it wants,
+// as JSON, in place of the first photo's bytes. Either way the function checks what comes
+// back (`draftFrom`, `scoresFrom`), so the fake can hand it unreadable and out-of-range
+// values too.
 //
 // The SDK's version is pinned: every merge to main deploys this function. Nothing moves
 // the pin on its own (Dependabot reads only the app's package.json), so it moves by hand.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
-import { CARD_SCHEMA, TEE_CARD_PROMPT, type CardImage } from './card.ts';
+import { CARD_SCHEMA, TEE_CARD_PROMPT, type CardImage, type Mode } from './card.ts';
+import { SCORES_PROMPT, SCORES_SCHEMA } from './scores.ts';
 
-/** Reads one card from its photos into the schema's shape, unchecked. */
-export type CardReader = (images: CardImage[]) => Promise<unknown>;
+/** Reads one card from its photos, in a mode, into that mode's schema's shape, unchecked. */
+export type CardReader = (mode: Mode, images: CardImage[]) => Promise<unknown>;
 
 /** The reader ran but gave no card: it declined, was cut short, or wrote something that isn't JSON. */
 export class NoReading extends Error {}
@@ -25,7 +28,21 @@ export class NoReading extends Error {}
  */
 export class ReaderDown extends Error {}
 
-export const MODEL = 'claude-haiku-5-5';
+/**
+ * The model each mode reads with. Handwriting is the harder read, so the scores mode
+ * may move to a larger Claude model, here alone, if the scan eval shows Haiku falls
+ * short of the bar spec #461 sets (#464).
+ */
+export const MODELS: Record<Mode, string> = {
+  teeCard: 'claude-haiku-5-5',
+  scores: 'claude-haiku-5-5',
+};
+
+/** What each mode asks the model for. */
+const ASKS: Record<Mode, { schema: unknown; prompt: string }> = {
+  teeCard: { schema: CARD_SCHEMA, prompt: TEE_CARD_PROMPT },
+  scores: { schema: SCORES_SCHEMA, prompt: SCORES_PROMPT },
+};
 
 /** Statuses Anthropic answers before the model runs. */
 const TURNED_AWAY = new Set([400, 401, 403, 404, 413, 429, 529]);
@@ -33,15 +50,16 @@ const TURNED_AWAY = new Set([400, 401, 403, 404, 413, 429, 529]);
 export function claudeReader(apiKey: string): CardReader {
   // One retry, and a minute each: the golfer is waiting on the reply.
   const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 });
-  return async (images) => {
+  return async (mode, images) => {
+    const { schema, prompt } = ASKS[mode];
     let response: Anthropic.Message;
     try {
       response = await client.messages.create({
-        model: MODEL,
+        model: MODELS[mode],
         max_tokens: 8000,
         output_config: {
           effort: 'medium',
-          format: { type: 'json_schema', schema: CARD_SCHEMA as unknown as Record<string, unknown> },
+          format: { type: 'json_schema', schema: schema as Record<string, unknown> },
         },
         messages: [
           {
@@ -51,7 +69,7 @@ export function claudeReader(apiKey: string): CardReader {
                 type: 'image' as const,
                 source: { type: 'base64' as const, media_type: image.mediaType, data: image.data },
               })),
-              { type: 'text' as const, text: TEE_CARD_PROMPT },
+              { type: 'text' as const, text: prompt },
             ],
           },
         ],
@@ -71,11 +89,11 @@ export function claudeReader(apiKey: string): CardReader {
 }
 
 /**
- * The local stack's reader: the reading a test wrote, as JSON, in place of the first
- * photo. `{"readerDown": true}` stands for a model that can't be reached, so a test can
- * see the scan given back.
+ * The local stack's reader, in either mode: the reading a test wrote, as JSON, in place
+ * of the first photo. `{"readerDown": true}` stands for a model that can't be reached, so
+ * a test can see the scan given back.
  */
-export const fakeReader: CardReader = async (images) => {
+export const fakeReader: CardReader = async (_mode, images) => {
   const reading = parse(new TextDecoder().decode(Uint8Array.from(atob(images[0].data), (c) => c.charCodeAt(0))));
   if ((reading as { readerDown?: unknown })?.readerDown === true) throw new ReaderDown('the fake is down');
   return reading;

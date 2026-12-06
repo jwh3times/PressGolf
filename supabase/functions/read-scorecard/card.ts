@@ -23,8 +23,11 @@ export interface CardImage {
   data: string;
 }
 
-/** The modes `read-scorecard` reads in. Scores (#255) comes later. */
-export const MODES = ['teeCard'] as const;
+/**
+ * The modes `read-scorecard` reads in: a card's printed tees, to set up a course (#384),
+ * or the handwritten scores on a finished card, to fill a card round (#462, spec #461).
+ */
+export const MODES = ['teeCard', 'scores'] as const;
 export type Mode = (typeof MODES)[number];
 
 export type Checked = { ok: true; mode: Mode; images: CardImage[] } | { ok: false; reason: string };
@@ -32,7 +35,7 @@ export type Checked = { ok: true; mode: Mode; images: CardImage[] } | { ok: fals
 /** The request body, checked: a mode and one to 4 photos of one card. */
 export function checkRequest(body: unknown): Checked {
   const request = (body ?? {}) as { mode?: unknown; images?: unknown };
-  if (!MODES.includes(request.mode as Mode)) return { ok: false, reason: 'Say which mode to read in: teeCard.' };
+  if (!MODES.includes(request.mode as Mode)) return { ok: false, reason: `Say which mode to read in: ${MODES.join(' or ')}.` };
   const images = Array.isArray(request.images) ? request.images : [];
   if (images.length < 1 || images.length > MAX_IMAGES) {
     return { ok: false, reason: `Send one to ${MAX_IMAGES} photos of one card.` };
