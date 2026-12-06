@@ -30,7 +30,11 @@ Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/gu
 
 ## Ask commands
 
-none
+- `^node\b.*\s(\.[\\/])?scripts[\\/]scan-eval[\\/]run\.ts\b` — the scan eval sends real scorecard
+  photos to the hosted project's model: each photo costs money and each card uses one of the test
+  account's 10 scans a day. Run it only when the maintainer asks for that run
+  (`docs/development.md` § The scan eval); `npm run test:integration` runs it against the local
+  stack for free.
 
 ## Protected paths
 

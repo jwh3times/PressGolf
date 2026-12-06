@@ -515,7 +515,8 @@ node --env-file=.env scripts/scan-eval/run.ts
 ```
 
 Add `--yes` to skip the question. Node runs the TypeScript as it is: it needs Node
-22.18 or later.
+22.18 or later. An agent's run of it asks you first, `--yes` or not: the guard hook
+lists it under Ask commands in [`docs/agents/guard.md`](agents/guard.md).
 
 **What it reports:** for each card, how many of the values it prints came back right,
 how many blank and how many wrong, its hole count included. Every wrong value is
