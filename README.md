@@ -135,8 +135,9 @@ As of October 2026:
   screenshots and accessibility trees, at phone width and 320 px, and runs axe
   (WCAG 2.1 A and AA).
 - Every pull request syncs a full season and a shared outing through a local
-  Supabase stack (real auth, API, row-level security, realtime and the
-  account-deletion function) with two accounts that must stay apart.
+  Supabase stack (real auth, API, row-level security, realtime, and the
+  `delete-account`, `read-scorecard` and `course-lookup` Edge Functions) with
+  two accounts that must stay apart (December 2026).
 - CI exports production Metro bundles for Android and iOS and verifies every
   database migration plus 209 row-level-security assertions against Postgres 16
   (December 2026).
