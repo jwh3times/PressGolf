@@ -30,7 +30,12 @@ with the jest-expo preset, plus a Playwright web suite for screenshots and acces
   the web build, and runs `npx playwright test`.
 - **Migrations and row-level security:** a `postgres:16` service, the migrations applied with
   `psql`, then `supabase/ci/rls-test.sql`.
-- **Sync against a local Supabase stack:** `npx supabase start`, then `npm run test:integration`.
+- **Sync against a local Supabase stack:** "Switch on the local fakes" writes the switches for
+  `read-scorecard`'s fake model and `course-lookup`'s fake GolfCourseAPI to
+  `supabase/functions/.env`, then `npx supabase start`, then `npm run test:integration`. A
+  reproduction that skips the switches fails those two functions' tests with `unavailable` and
+  `off`, whatever the bump; the command is in
+  [development § Sync integration tests](../development.md#sync-integration-tests).
 - **Dependency review:** `actions/dependency-review-action` with `fail-on-severity: high`.
 
 On `main` only, `ci.yml` also runs "Apply migrations to Supabase" (the Supabase CLI's `db push` and
