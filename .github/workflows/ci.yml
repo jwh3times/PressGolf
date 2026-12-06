@@ -218,12 +218,12 @@ jobs:
 
       - run: npm ci
 
-      # `read-scorecard` reads with its fake model on the local stack, so the
-      # tests need no Anthropic key. The switch lives in the gitignored
-      # supabase/functions/.env, which `supabase start` loads and
-      # `supabase secrets set` never pushes (#402).
-      - name: Switch on the local fake model
-        run: echo 'READ_SCORECARD_FAKE_MODEL=on' > supabase/functions/.env
+      # `read-scorecard` reads with its fake model on the local stack, and
+      # `course-lookup` calls a fake GolfCourseAPI, so the tests need no key.
+      # The switches live in the gitignored supabase/functions/.env, which
+      # `supabase start` loads and `supabase secrets set` never pushes (#402).
+      - name: Switch on the local fakes
+        run: printf 'READ_SCORECARD_FAKE_MODEL=on\nGOLFCOURSEAPI_FAKE=on\n' > supabase/functions/.env
 
       # Real auth, PostgREST, row-level security, realtime and Edge Functions,
       # with every migration applied. Only the services the app talks to are
@@ -271,12 +271,14 @@ jobs:
       # After the migrations, because the functions call what they create. Every
       # merge deploys them, so production never has one without the other.
       # read-scorecard reads with Claude only once its ANTHROPIC_API_KEY secret is
-      # set; until then it answers "unavailable" (#384).
+      # set; until then it answers "unavailable" (#384). course-lookup answers
+      # "off" until its GOLFCOURSEAPI_KEY secret is set and its switch in
+      # server_switches is on (#387).
       - name: Deploy the Edge Functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          for function in delete-account read-scorecard; do
+          for function in delete-account read-scorecard course-lookup; do
             npx supabase functions deploy "$function" --yes \
               --remote="${{ secrets.SUPABASE_PROJECT_REF }}" \
               --use-api

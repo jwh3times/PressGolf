@@ -10,10 +10,19 @@ import { makeStyles, useTheme } from '../theme/theme';
 import { fonts, radius } from '../theme/tokens';
 import { Field } from './Field';
 import { Body, Card, Chip, Eyebrow, Mono, PrimaryButton } from './primitives';
+import { LookItUp, useLookupOn } from './LookItUp';
+import { MatchRow } from './MatchRow';
 import { CAN_SCAN, ScanScorecard } from './ScanScorecard';
 
-/** What the golfer can do when the library hasn't the course: scan it on a phone, type it in anywhere. */
-const OFFER = CAN_SCAN ? 'Scan its scorecard or type it in' : 'Type it in';
+/**
+ * What the golfer can do when the library hasn't the course: scan it on a phone, look
+ * it up online while the server has that on, and type it in anywhere.
+ */
+function offer(online: boolean): string {
+  const ways = [...(CAN_SCAN ? ['scan its scorecard'] : []), ...(online ? ['look it up online'] : []), 'type it in'];
+  const said = ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(', ')} or ${ways.at(-1)}`;
+  return said[0].toUpperCase() + said.slice(1);
+}
 
 /** How far away a library match is, in miles; empty when nobody knows. */
 export function describeDistance(km: number | null): string {
@@ -42,10 +51,10 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
  * type it in, as a draft course nothing in the library sees until it's saved.
  */
 export function LibrarySearch() {
-  const styles = useStyles();
   const { ink } = useTheme();
   const store = useStore();
   const router = useRouter();
+  const online = useLookupOn();
   const [name, setName] = useState('');
   const [holeCount, setHoleCount] = useState<9 | 18>(18);
   const [found, setFound] = useState<Found | null>(null);
@@ -118,11 +127,7 @@ export function LibrarySearch() {
         const held = store.myCourses.some((c) => c.id === match.id);
         const meta = [describeDistance(match.km), match.tees.length ? match.tees.join(', ') : 'No tees yet'].filter(Boolean);
         return (
-          <View key={match.id} style={styles.row}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.name}>{match.name}</Text>
-              <Text style={styles.meta}>{meta.join(' · ')}</Text>
-            </View>
+          <MatchRow key={match.id} name={match.name} meta={meta.join(' · ')}>
             {held ? (
               <Mono size={11} style={{ color: ink.quiet }}>
                 ON YOUR LIST
@@ -136,7 +141,7 @@ export function LibrarySearch() {
                 onPress={() => void add(match)}
               />
             )}
-          </View>
+          </MatchRow>
         );
       })}
 
@@ -147,10 +152,11 @@ export function LibrarySearch() {
             {!shown
               ? 'Or type it in.'
               : shown.matches.length === 0
-                ? `No course called “${term}” in Press yet. ${OFFER}, and it’s there for the next golfer.`
-                : `Not one of these? ${OFFER}.`}
+                ? `No course called “${term}” in Press yet. ${offer(online)}, and it’s there for the next golfer.`
+                : `Not one of these? ${offer(online)}.`}
           </Body>
           <ScanScorecard name={term} />
+          {online ? <LookItUp name={term} /> : null}
           <HoleCountPicker value={holeCount} onChange={setHoleCount} />
           <PrimaryButton label="Type it in" onPress={typeItIn} />
         </Card>
@@ -182,19 +188,6 @@ export function HoleCountPicker({ value, onChange }: { value: 9 | 18; onChange: 
 
 const useStyles = makeStyles(({ colors, ink, line }) =>
   StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: line.card,
-      borderRadius: radius.card,
-      paddingVertical: 12,
-      paddingHorizontal: 15,
-    },
-    name: { fontFamily: fonts.sansSemi, fontSize: 14.5, color: ink.full },
-    meta: { fontFamily: fonts.sans, fontSize: 11.5, color: ink.soft, marginTop: 2 },
     toggle: {
       flex: 1,
       borderWidth: 1,

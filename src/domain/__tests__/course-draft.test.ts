@@ -3,6 +3,7 @@ import {
   canSave,
   courseField,
   describePlace,
+  draftFromLookup,
   draftFromScan,
   draftWithTeeCard,
   edited,
@@ -188,5 +189,55 @@ describe('par and stroke index from OpenStreetMap (#386)', () => {
   it('changes nothing for a tee the course hasn\'t', () => {
     const draft = scanned();
     expect(draftWithTeeCard(draft, 'gold', card)).toEqual(draft);
+  });
+});
+
+describe('a course looked up online (#387)', () => {
+  const found = {
+    name: 'Pinehurst Resort, No. 2',
+    location: { lat: 35.19, lng: -79.47 },
+    card: {
+      holeCount: 9 as const,
+      tees: [
+        {
+          name: 'Red (women’s)',
+          slope: 118,
+          rating: null,
+          holes: [
+            { number: 1, par: 4, strokeIndex: 5, yards: 320 },
+            { number: 2, par: null, strokeIndex: null, yards: 335 },
+          ],
+        },
+      ],
+    },
+  };
+
+  it('opens as a draft with its name, location and tees, each marked as from the lookup, and blank where it had nothing', () => {
+    const { course: made, marks } = draftFromLookup(found, 7);
+    const [red] = made.tees;
+    expect(made).toMatchObject({ name: 'Pinehurst Resort, No. 2', location: { lat: 35.19, lng: -79.47 }, createdAt: 7, greens: [] });
+    expect(red).toMatchObject({ name: 'Red (women’s)', slope: 118, rating: null });
+    expect(red.holes).toHaveLength(9);
+    expect(red.holes[0]).toEqual({ number: 1, par: 4, strokeIndex: 5, yards: 320 });
+    expect(red.holes[1]).toEqual({ number: 2, par: 0, strokeIndex: 0, yards: 335 });
+    expect(marks).toEqual({
+      [courseField('name')]: 'lookup',
+      [courseField('location')]: 'lookup',
+      [teeField(red.id, 'name')]: 'lookup',
+      [teeField(red.id, 'slope')]: 'lookup',
+      [holeField(red.id, 1, 'par')]: 'lookup',
+      [holeField(red.id, 1, 'strokeIndex')]: 'lookup',
+      [holeField(red.id, 1, 'yards')]: 'lookup',
+      [holeField(red.id, 2, 'yards')]: 'lookup',
+    });
+  });
+
+  it('leaves the name and location blank, unmarked, when the lookup had none, for the golfer to give', () => {
+    const { course: made, marks } = draftFromLookup({ ...found, name: null, location: null });
+    expect(made.name).toBe('');
+    expect(made.location).toBeUndefined();
+    expect(marks[courseField('name')]).toBeUndefined();
+    expect(marks[courseField('location')]).toBeUndefined();
+    expect(stillNeeded({ course: made, marks })).toEqual(expect.arrayContaining(['give it a name', 'say where it is']));
   });
 });
