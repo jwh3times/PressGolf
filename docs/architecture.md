@@ -1154,8 +1154,8 @@ calls it yet, until the scan eval shows it reads handwriting well enough (#464).
   (`503`, no reader configured) or `failed` (`502` or `500`). `card` is
   `{ holeCount: 9 | 18, tees: [{ name, slope, rating, holes: [{ number, par, strokeIndex, yards }] }] }`;
   `rows` is `[{ name, holes: [{ number, strokes }], written: { out, in, total }, disagree }]`.
-  The `unreadable` and `limit` reasons name what to type in instead: the course,
-  or the scores.
+  Each mode words its own `unreadable` and `limit` reasons; the `limit` reason
+  names what to type in instead: the course, or the scores.
 - **The model.** Each mode names its own (`MODELS` in `model.ts`, the port); both
   are Claude Haiku 5.5 (`claude-haiku-5-5`) for now, and the scores mode alone may
   move to a larger Claude model on the scan eval's evidence (#464). It's called

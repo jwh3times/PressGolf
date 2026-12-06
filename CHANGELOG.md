@@ -44,6 +44,13 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   online lookup until you check it. A value outside the scan's checks is left blank. Nothing
   reaches the library until you save. Only the name you typed, and then the course you picked, go
   to GolfCourseAPI.com, one lookup at a time. While it's off, the button isn't shown.
+- The scorecard-reading service can now read the scores written by hand on a finished card (#462),
+  the first step toward filling a card round from a photo (#255). It reads each row's name as
+  written and its strokes by hole, and a score it can't trust (blank, crossed out, or not a
+  possible score) is left out, never guessed. A total written on the card that doesn't match the
+  holes is flagged for the golfer to check. It shares the 10 scans a day with the tee card scan.
+  No screen asks it yet: **Scan scores** comes once the scan is measured on real handwritten
+  cards.
 
 ### Changed
 
