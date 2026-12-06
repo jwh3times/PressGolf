@@ -55,3 +55,7 @@ __pycache__/
 
 # Wrangler local state (site/)
 .wrangler/
+
+# The scan eval's cards (#403): scorecard photos, usually someone else's copyright,
+# and their typed answers. Never committed: docs/development.md § The scan eval.
+/.scan-eval/
