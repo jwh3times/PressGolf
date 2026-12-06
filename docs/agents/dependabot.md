@@ -30,7 +30,10 @@ with the jest-expo preset, plus a Playwright web suite for screenshots and acces
   the web build, and runs `npx playwright test`.
 - **Migrations and row-level security:** a `postgres:16` service, the migrations applied with
   `psql`, then `supabase/ci/rls-test.sql`.
-- **Sync against a local Supabase stack:** `npx supabase start`, then `npm run test:integration`.
+- **Sync against a local Supabase stack:** "Switch on the local fakes" writes the switches for
+  `read-scorecard`'s fake model and `course-lookup`'s fake GolfCourseAPI to
+  `supabase/functions/.env`, then `npx supabase start`, then `npm run test:integration`
+  ([development § Sync integration tests](../development.md#sync-integration-tests)).
 - **Dependency review:** `actions/dependency-review-action` with `fail-on-severity: high`.
 
 On `main` only, `ci.yml` also runs "Apply migrations to Supabase" (the Supabase CLI's `db push` and
@@ -147,7 +150,10 @@ review covers a grouped PR:
   `CI=true EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_DEMO_MODE=true npx expo export --platform all
   --output-dir <a scratch directory>`. If expo-doctor cannot reach Expo's servers from this
   machine, say so and let CI's "Expo SDK agrees with itself" step decide. `npm run test:web` runs
-  the UI suite locally only through Docker, and the database and sync jobs are CI's gates.
+  the UI suite locally only through Docker, and the database and sync jobs are CI's gates. A
+  local reproduction of the sync job writes the fakes' switches first, as that job does (Stack):
+  without them `read-scorecard`'s tests fail with `unavailable` and `course-lookup`'s with `off`,
+  whatever the bump.
 - **`expo-sdk` group, a patch or minor within SDK 58:** VERIFIED LOW-RISK only when expo-doctor
   passes (this machine's run, or CI's step) and every gate is green. A patch can change web
   behavior (expo-router 58.0.31 made unfocused screens `inert`), so the UI job is a gate too.
