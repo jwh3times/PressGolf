@@ -62,6 +62,20 @@ const reading = {
   ],
 };
 
+/**
+ * A finished nine-hole card's handwritten scores, as the model might read them (#462):
+ * a smudge read as 41 on Ann's 6th, the marker's empty line, and a written OUT that
+ * doesn't add up on Bo's row.
+ */
+const finished = {
+  holeNumbers: holes(9, (i) => i + 1),
+  rows: [
+    { name: 'Ann', strokes: [4, 5, 4, 3, 5, 41, 4, 5, 4], out: null, in: null, total: null },
+    { name: 'Bo', strokes: holes(9, () => 5), out: 44, in: null, total: null },
+    { name: 'Marker', strokes: holes(9, () => null), out: null, in: null, total: null },
+  ],
+};
+
 afterAll(async () => {
   await admin.auth.stopAutoRefresh();
 });
@@ -86,6 +100,35 @@ describe('read-scorecard against a local Supabase stack (#384)', () => {
     // A slope of 160 isn't a slope.
     expect(red).toMatchObject({ name: 'Red', slope: null, rating: null });
     expect(red.holes.every((h) => h.yards === null)).toBe(true);
+  });
+
+  it('reads a finished card’s handwritten scores, leaving out what couldn’t be a score (#462)', async () => {
+    const { token } = await signUp('scores');
+    const { status, body } = await scan(token, { mode: 'scores', images: [photoOf(finished), photoOf({ back: 'side' })] });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ outcome: 'read', scansLeft: 9 });
+    const rows = body.rows as { name: string | null; holes: { number: number; strokes: number }[]; disagree: string[] }[];
+    expect(rows.map((row) => row.name)).toEqual(['Ann', 'Bo']);
+    expect(rows[0].holes.map((hole) => hole.number)).toEqual([1, 2, 3, 4, 5, 7, 8, 9]);
+    expect(rows[0].holes[0]).toEqual({ number: 1, strokes: 4 });
+    expect(rows[0].disagree).toEqual([]);
+    expect(rows[1]).toMatchObject({ written: { out: 44, in: null, total: null }, disagree: ['out'] });
+  });
+
+  it('says so when a finished card holds no scores, and counts it as a scan', async () => {
+    const { token } = await signUp('noscores');
+    expect(await scan(token, { mode: 'scores', images: [photoOf({ holeNumbers: [], rows: [] })] })).toEqual({
+      status: 422,
+      body: { outcome: 'unreadable', reason: 'Couldn’t read any scores in those photos.', scansLeft: 9 },
+    });
+  });
+
+  it('counts both modes against one day’s scans, and gives a scores scan back when the model can’t be reached', async () => {
+    const { token } = await signUp('both');
+    expect(await scan(token, { mode: 'teeCard', images: [photoOf(reading)] })).toMatchObject({ status: 200, body: { scansLeft: 9 } });
+    expect(await scan(token, { mode: 'scores', images: [photoOf(finished)] })).toMatchObject({ status: 200, body: { scansLeft: 8 } });
+    expect(await scan(token, { mode: 'scores', images: [photoOf({ readerDown: true })] })).toMatchObject({ status: 502, body: { outcome: 'failed' } });
+    expect(await scan(token, { mode: 'scores', images: [photoOf(finished)] })).toMatchObject({ status: 200, body: { scansLeft: 7 } });
   });
 
   it('refuses no photos, five, and a call with no one signed in', async () => {
@@ -130,6 +173,11 @@ describe('read-scorecard against a local Supabase stack (#384)', () => {
     const refused = await scan(ann.token, { mode: 'teeCard', images: [photoOf(reading)] });
     expect(refused.status).toBe(429);
     expect(refused.body).toEqual({ outcome: 'limit', reason: 'That’s today’s 10 scans used. Type the course in, or scan again tomorrow.' });
+    // The scores mode shares the same 10 (#462).
+    expect(await scan(ann.token, { mode: 'scores', images: [photoOf(finished)] })).toEqual({
+      status: 429,
+      body: { outcome: 'limit', reason: 'That’s today’s 10 scans used. Type the scores in, or scan again tomorrow.' },
+    });
     expect(await scan(ben.token, { mode: 'teeCard', images: [photoOf(reading)] })).toMatchObject({ status: 200, body: { scansLeft: 9 } });
 
     // The count is all the server keeps of a scan: no photo, nothing read.

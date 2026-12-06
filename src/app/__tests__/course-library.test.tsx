@@ -433,7 +433,7 @@ describe('scanning the scorecard (#385)', () => {
     // The notice was taken before; not asked again.
     expect(alert).not.toHaveBeenCalled();
     alert.mockRestore();
-    expect(mockRead).toHaveBeenCalledWith([photo, photo]);
+    expect(mockRead).toHaveBeenCalledWith('teeCard', [photo, photo]);
 
     const draft = store.newCourse!;
     expect(draft.course.name).toBe('Pine Hollow');

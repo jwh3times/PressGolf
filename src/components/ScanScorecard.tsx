@@ -79,7 +79,7 @@ export function ScanScorecard({ name }: { name: string }) {
     }
     setBusy(true);
     try {
-      const read = await readScorecard(capture.photos);
+      const read = await readScorecard('teeCard', capture.photos);
       if (read.outcome === 'read') {
         store.noteScansLeft(read.scansLeft);
         const draft = draftFromScan(name, read.card);

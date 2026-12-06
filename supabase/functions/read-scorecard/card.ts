@@ -1,8 +1,9 @@
-// What `read-scorecard` takes and gives back, and the checks between the model and the
-// phone (#384). Plain TypeScript, importing only `_shared/tees.ts`, so the app's Jest
-// suite tests it as it is and Deno runs the same file.
+// What `read-scorecard` takes and gives back, and the tee card mode's checks between the
+// model and the phone (#384); the scores mode's are in `scores.ts` (#462). Plain
+// TypeScript, importing only `_shared/tees.ts`, so the app's Jest suite tests it as it
+// is and Deno runs the same file.
 //
-// The model reads the card into the shape `CARD_SCHEMA` describes. Structured output
+// In tee card mode the model reads the card into the shape `CARD_SCHEMA` describes. Structured output
 // guarantees that shape but not the numbers in it, so `draftFrom` (in `_shared/tees.ts`,
 // which `course-lookup` shares) checks every value itself: a par of 3 to 6, a stroke
 // index that is one of the holes and not repeated on its tee, a slope of 55 to 155, a
@@ -23,8 +24,11 @@ export interface CardImage {
   data: string;
 }
 
-/** The modes `read-scorecard` reads in. Scores (#255) comes later. */
-export const MODES = ['teeCard'] as const;
+/**
+ * The modes `read-scorecard` reads in: a card's printed tees, to set up a course (#384),
+ * or the handwritten scores on a finished card, to fill a card round (#462, spec #461).
+ */
+export const MODES = ['teeCard', 'scores'] as const;
 export type Mode = (typeof MODES)[number];
 
 export type Checked = { ok: true; mode: Mode; images: CardImage[] } | { ok: false; reason: string };
@@ -32,7 +36,7 @@ export type Checked = { ok: true; mode: Mode; images: CardImage[] } | { ok: fals
 /** The request body, checked: a mode and one to 4 photos of one card. */
 export function checkRequest(body: unknown): Checked {
   const request = (body ?? {}) as { mode?: unknown; images?: unknown };
-  if (!MODES.includes(request.mode as Mode)) return { ok: false, reason: 'Say which mode to read in: teeCard.' };
+  if (!MODES.includes(request.mode as Mode)) return { ok: false, reason: `Say which mode to read in: ${MODES.join(' or ')}.` };
   const images = Array.isArray(request.images) ? request.images : [];
   if (images.length < 1 || images.length > MAX_IMAGES) {
     return { ok: false, reason: `Send one to ${MAX_IMAGES} photos of one card.` };

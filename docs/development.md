@@ -363,7 +363,7 @@ and `course-lookup` ([Looking a course up online](architecture.md#looking-a-cour
 They run on Deno, so `tsconfig.json` leaves `supabase/functions` out and
 `oxlint` ignores `supabase`. `read-scorecard/card.ts`, `course-lookup/course.ts`
 and the tee checks they share, `_shared/tees.ts`, are plain TypeScript that Jest
-tests too; `npm run typecheck` follows them from those tests, and
+tests too, and so is `read-scorecard/scores.ts`, the scores mode's checks; `npm run typecheck` follows them from those tests, and
 `allowImportingTsExtensions` in `tsconfig.json` lets it read their `.ts` imports,
 which Deno needs. Their imports are pinned in the source, because every merge to
 `main` deploys them; move the pins by hand. `scripts/edge-function-pins.test.mjs`
@@ -457,7 +457,8 @@ local stack, run the same `update` on the local database.
 ### The scan eval
 
 `scripts/scan-eval/run.ts` measures how well the scan reads real scorecards
-(#403). It sends each card's photos through the deployed `read-scorecard`, signed in
+(#403). It sends each card's photos through the deployed `read-scorecard` in
+`teeCard` mode, signed in
 as a test account, so it measures what a golfer gets, the function's checks
 included. Then it scores the draft that comes back against the card's answer,
 typed in by hand. It's run by hand, never by CI.

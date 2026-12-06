@@ -1,27 +1,30 @@
-// Reads a photographed scorecard into a draft of its tees (#384, spec #376).
+// Reads a photographed scorecard (#384, spec #376): into a draft of its tees, or, in
+// scores mode, into the handwritten scores on a finished card (#462, spec #461).
 //
-// The app sends one to 4 photos of one card, as base64, with a mode; this builds the
-// tee card mode, and #255 adds scores. Each signed-in account gets 10 scans a day,
-// counted in `scorecard_scans` (one scan however many photos), and the 11th is refused.
+// The app sends one to 4 photos of one card, as base64, with a mode. Each signed-in
+// account gets 10 scans a day, in either mode, counted in `scorecard_scans` (one scan
+// however many photos), and the 11th is refused.
 // The photos go to the model and nowhere else: nothing here writes them, logs them or
 // keeps them past the reply. What comes back is a draft for the golfer to check, with
-// every value the card didn't give, or that failed a check, as null.
+// every value the card didn't give, or that failed a check, as null or left out.
 //
 // The model sits behind a port (`model.ts`). On the local stack, served over plain
 // http with `READ_SCORECARD_FAKE_MODEL` on, it's a fake that needs no key, whatever
-// keys are about, so a test never spends money. Anywhere else it's Claude Haiku 5.5,
-// with `ANTHROPIC_API_KEY`, a function secret; without that, the function says it's
-// unavailable. A hosted project is served over https, so it never gets the fake.
+// keys are about, so a test never spends money. Anywhere else it's the mode's Claude
+// model, with `ANTHROPIC_API_KEY`, a function secret; without that, the function says
+// it's unavailable. A hosted project is served over https, so it never gets the fake.
 //
 // The version is pinned because every merge to main deploys this function. It moves
 // with the app's: scripts/edge-function-pins.test.mjs fails when they differ.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2.120.0/cors';
-import { checkRequest, DAILY_SCANS, draftFrom, MAX_IMAGE_BASE64, MAX_IMAGES, type TeesDraft } from './card.ts';
+import { checkRequest, DAILY_SCANS, draftFrom, MAX_IMAGE_BASE64, MAX_IMAGES, type Mode, type TeesDraft } from './card.ts';
 import { claudeReader, fakeReader, NoReading, ReaderDown, type CardReader } from './model.ts';
+import { scoresFrom, type ScoreRowDraft } from './scores.ts';
 
 type Reply =
   | { outcome: 'read'; card: TeesDraft; scansLeft: number }
+  | { outcome: 'read'; rows: ScoreRowDraft[]; scansLeft: number }
   | { outcome: 'unreadable'; reason: string; scansLeft: number }
   | { outcome: 'limit'; reason: string }
   | { outcome: 'bad-request'; reason: string }
@@ -33,8 +36,20 @@ function reply(body: Reply, status: number): Response {
   return Response.json(body, { status, headers: corsHeaders });
 }
 
-const unreadable = (scansLeft: number) =>
-  reply({ outcome: 'unreadable', reason: 'Couldn’t read a scorecard in those photos.', scansLeft }, 422);
+/** What each mode says when it reads nothing, and when the day's scans are gone. */
+const REASONS: Record<Mode, { unreadable: string; limit: string }> = {
+  teeCard: {
+    unreadable: 'Couldn’t read a scorecard in those photos.',
+    limit: `That’s today’s ${DAILY_SCANS} scans used. Type the course in, or scan again tomorrow.`,
+  },
+  scores: {
+    unreadable: 'Couldn’t read any scores in those photos.',
+    limit: `That’s today’s ${DAILY_SCANS} scans used. Type the scores in, or scan again tomorrow.`,
+  },
+};
+
+const unreadable = (mode: Mode, scansLeft: number) =>
+  reply({ outcome: 'unreadable', reason: REASONS[mode].unreadable, scansLeft }, 422);
 
 /** The reader this deployment has, or none. */
 function cardReader(): CardReader | null {
@@ -114,14 +129,14 @@ Deno.serve(async (request) => {
     return reply({ outcome: 'failed' }, 500);
   }
   if (scansLeft === null) {
-    return reply({ outcome: 'limit', reason: `That’s today’s ${DAILY_SCANS} scans used. Type the course in, or scan again tomorrow.` }, 429);
+    return reply({ outcome: 'limit', reason: REASONS[checked.mode].limit }, 429);
   }
 
   let reading: unknown;
   try {
-    reading = await readCard(checked.images);
+    reading = await readCard(checked.mode, checked.images);
   } catch (error) {
-    if (error instanceof NoReading) return unreadable(scansLeft);
+    if (error instanceof NoReading) return unreadable(checked.mode, scansLeft);
     // The model never saw the photos: the golfer isn't charged a scan for it. Anything
     // else may have been read and billed, so the scan stands.
     if (error instanceof ReaderDown) {
@@ -132,6 +147,10 @@ Deno.serve(async (request) => {
     return reply({ outcome: 'failed' }, 502);
   }
 
+  if (checked.mode === 'scores') {
+    const scores = scoresFrom(reading);
+    return scores ? reply({ outcome: 'read', rows: scores.rows, scansLeft }, 200) : unreadable(checked.mode, scansLeft);
+  }
   const card = draftFrom(reading);
-  return card ? reply({ outcome: 'read', card, scansLeft }, 200) : unreadable(scansLeft);
+  return card ? reply({ outcome: 'read', card, scansLeft }, 200) : unreadable(checked.mode, scansLeft);
 });
