@@ -162,11 +162,11 @@ export function scoresFrom(reading: unknown): ScoresDraft | null {
   const { holeNumbers, rows } = (reading ?? {}) as Reading;
   const holeOf = holeOfColumn(holeNumbers);
   const readRows = (Array.isArray(rows) ? rows : []).map((row) => (row ?? {}) as RowReading);
-  // A card with more than nine columns, or a hole past the ninth, is an eighteen-hole
-  // card, whose TOTAL covers 18, even where its back nine's numbers couldn't be read.
+  // A card with more than nine columns is an eighteen-hole card, whose TOTAL covers 18,
+  // even where its back nine's numbers couldn't be read. (A back nine photographed alone
+  // has nine columns, but then holes 1–9 are missing and TOTAL isn't compared at all.)
   const columns = Math.max(Array.isArray(holeNumbers) ? holeNumbers.length : 0, ...readRows.map((row) => strokesOf(row).length));
-  const pastNine = Array.from({ length: columns }, (_, column) => holeOf(column) ?? 0).some((number) => number > 9);
-  const lastHole = columns > 9 || pastNine ? MAX_HOLES : 9;
+  const lastHole = columns > 9 ? MAX_HOLES : 9;
   const kept = readRows
     .map((row) => rowFrom(row, holeOf, lastHole))
     .filter((row) => row.holes.length > 0)

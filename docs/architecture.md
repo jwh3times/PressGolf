@@ -1184,7 +1184,7 @@ calls it yet, until the scan eval shows it reads handwriting well enough (#464).
   kept, and a reading with none is `unreadable`. A written OUT or IN outside
   9–135, or TOTAL outside 9–270, is left out. A written total is compared with
   the holes it covers (OUT 1–9, IN 10–18, TOTAL 1–18 on a card with more than
-  nine columns or a hole past the ninth, 1–9 otherwise) only when every one of
+  nine columns, 1–9 otherwise) only when every one of
   them was read, and a disagreement is flagged in `disagree`, never resolved:
   which is wrong is the golfer's to say.
 - **The daily limit.** Each account gets 10 scans a UTC day, one scan however

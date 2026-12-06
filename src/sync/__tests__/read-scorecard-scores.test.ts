@@ -42,6 +42,13 @@ describe('a reading of a finished card, checked into its scores', () => {
     ]);
   });
 
+  it('gives a row’s holes in hole order, whichever photo was read first', () => {
+    const holeNumbers = [...numbered(9, 10), ...numbered(9)];
+    const scores = scoresFrom({ holeNumbers, rows: [row('Ann', [...strokes(9, () => 5), ...strokes(9, () => 4)])] })!;
+    expect(scores.rows[0].holes.map((h) => h.number)).toEqual(numbered(18));
+    expect(scores.rows[0].holes[0]).toEqual({ number: 1, strokes: 4 });
+  });
+
   it('puts a back nine photographed alone on holes 10 to 18', () => {
     const scores = scoresFrom({ holeNumbers: numbered(9, 10), rows: [row('Ann', strokes(9, () => 5))] })!;
     expect(scores.rows[0].holes.map((h) => h.number)).toEqual(numbered(9, 10));
@@ -138,6 +145,9 @@ describe('a reading of a finished card, checked into its scores', () => {
       const scores = scoresFrom({ holeNumbers, rows: [row('Ann', [...front, ...back], { out: 38, total: 83 })] })!;
       expect(scores.rows[0].holes).toHaveLength(9);
       expect(scores.rows[0].disagree).toEqual([]);
+      // One back-nine column is enough to make it an eighteen-hole card.
+      const ten = scoresFrom({ holeNumbers: [...numbered(9), null], rows: [row('Ann', [...front, 5], { total: 83 })] })!;
+      expect(ten.rows[0].disagree).toEqual([]);
     });
 
     it('leave a back nine photographed alone with its IN checked, and its TOTAL not', () => {
