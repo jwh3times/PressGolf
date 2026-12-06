@@ -124,9 +124,9 @@ Supabase configuration, Press remains a fully usable single-device app.
 
 ## Current validation
 
-On 2026-11-02, `npm run test:coverage` passed 45 Jest suites and 947 tests,
-including property-based settlement checks. Repository coverage was 95.95%
-statements, 91.57% branches, 93.2% functions, and 96.73% lines; enforced
+On 2026-12-06, `npm run test:coverage` passed 70 Jest suites and 1,367 tests,
+including property-based settlement checks. Repository coverage was 96.57%
+statements, 92.46% branches, 94.52% functions, and 97.3% lines; enforced
 thresholds live in `package.json`.
 
 As of October 2026:
