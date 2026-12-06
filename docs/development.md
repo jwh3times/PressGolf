@@ -457,11 +457,12 @@ local stack, run the same `update` on the local database.
 ### The scan eval
 
 `scripts/scan-eval/run.ts` measures how well the scan reads real scorecards
-(#403). It sends each card's photos through the deployed `read-scorecard` in
-`teeCard` mode, signed in
+(#403). It sends each card's photos through the deployed `read-scorecard`, signed in
 as a test account, so it measures what a golfer gets, the function's checks
 included. Then it scores the draft that comes back against the card's answer,
-typed in by hand. It's run by hand, never by CI.
+typed in by hand. A tee card is sent in `teeCard` mode and a finished card, with
+handwritten scores, in `scores` mode (#463); one run can hold both. It's run by hand,
+never by CI.
 
 **It costs money.** Each photo is a paid call to the model, and each card also uses
 one of the test account's 10 scans a day. Before it sends anything, the script says
@@ -471,14 +472,15 @@ refuses more than 10 cards at a time.
 
 **The cards** live in `.scan-eval/` at the repository's root, which git ignores, or
 in the folder `SCAN_EVAL_CARDS` names. A photo of a scorecard is usually someone
-else's copyright, so never commit one. Each card is a folder of its own:
+else's copyright, and a finished card's carries the players' names, so never commit
+one. Each card is a folder of its own:
 
 ```text
 .scan-eval/
   pinehurst-8/
     1-front.jpg      photos, sent in name order: 1 to 4 JPEG, PNG or WebP, each under 5 MB
     2-back.jpg
-    answer.json      what the card prints
+    answer.json      what the card prints, or the scores written on it
 ```
 
 `answer.json` follows `scripts/scan-eval/example/answer.json`, whose values are made
@@ -491,8 +493,18 @@ Use `null` for a value the card doesn't print, or for a whole row. A par or stro
 index row the card prints once goes into every tee it covers, and a ladies' row into
 the tees it's for. Type stroke indexes as printed, even a nine-hole card's on the
 eighteen-hole scale: the eval ranks them as Press does. `scripts/scan-eval/answer.ts`
-says the same. The script checks every answer, and that each card has 1 to 4 photos,
-before it sends anything.
+says the same.
+
+A finished card's `answer.json` follows `scripts/scan-eval/example/scores-answer.json`,
+also made up. It gives the hole count, then `rows` in place of `tees`: each row with
+scores, in the order the rows appear on the card, with the name written on it and its
+gross `strokes` in hole order. Use `null` for a hole with no number written. Leave out
+a row with no score. The eval pairs the
+scan's rows with these in order, whatever names it read: which row is whose is the
+golfer's to say in the app.
+
+The script checks every answer, and that each card has 1 to 4 photos, before it sends
+anything.
 
 **To run it**, have a test account on the project, made by signing up in the app
 like any golfer. Put its sign-in in `.env` at the repository's root, which git
@@ -538,6 +550,15 @@ others, and count as more than one wrong, as the golfer would see it.
 Wrong is the number that matters: a misread stroke index puts the pops on the wrong
 holes, where a blank only asks the golfer to type it. The report holds no photo, and
 only the wrong values from the cards, so its totals can go in an issue comment.
+
+A finished card is reported per card and then over every finished card in the run,
+against the bar the scores reading has to meet (spec #461): at most 1 filled box in
+100 wrong, and at least 85% of the scores on the cards filled. Each rate is shown with
+whether it meets its bar, rounded away from the bar so a rate just short never shows as
+on it. A filled box is one the scan put a stroke in: right, misread, or where the card
+has no score, which also counts as wrong. A score left empty is blank. Every wrong
+score is listed (row, hole, what the card says and what came back). A row the scan
+missed counts as blank, and every stroke on a row the card doesn't have as wrong.
 
 `npm run test:integration` runs the script against the local stack's fake model
 ([Sync integration tests](#sync-integration-tests)), which costs nothing.

@@ -4,6 +4,8 @@
 // comes back against the card's answer, typed in by hand. Run by the maintainer, never
 // by CI: against the hosted project each photo costs money, and each card is one of the
 // test account's 10 scans a day. docs/development.md § The scan eval says how to run it.
+// Each card is scanned in the mode its answer says: a tee card's in tee card mode, a
+// finished card's in scores mode (#463), so one run can hold both.
 //
 //   node --env-file=.env scripts/scan-eval/run.ts [--yes]
 //
@@ -18,8 +20,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import type { TeesDraft } from '../../supabase/functions/_shared/tees.ts';
+import type { ScoreRowDraft } from '../../supabase/functions/read-scorecard/scores.ts';
 import { loadCards, planFor, type Card } from './cards.ts';
-import { compareCard } from './compare.ts';
+import { compareCard, compareScores } from './compare.ts';
 import { reportOf, type CardResult } from './report.ts';
 
 function refuse(text: string): never {
@@ -64,6 +67,7 @@ if (!signIn.ok || !session.access_token) refuse(`Couldn’t sign in as ${email} 
 interface Reply {
   outcome?: string;
   card?: TeesDraft;
+  rows?: ScoreRowDraft[];
   scansLeft?: number;
   reason?: string;
 }
@@ -74,7 +78,7 @@ async function scan(card: Card): Promise<Reply> {
     const response = await fetch(`${url}/functions/v1/read-scorecard`, {
       method: 'POST',
       headers: { apikey: anon!, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'teeCard', images }),
+      body: JSON.stringify({ mode: card.mode, images }),
     });
     return (await response.json().catch(() => ({ outcome: `failed (${response.status})` }))) as Reply;
   } catch (error) {
@@ -85,18 +89,26 @@ async function scan(card: Card): Promise<Reply> {
 const results: CardResult[] = [];
 let scansLeft: number | undefined;
 let limited = false;
+/** A card's result: scored against its answer when the scan read it, or read nothing (`null`); otherwise not scored. */
+function resultOf(card: Card, outcome: string, read?: Reply | null): CardResult {
+  const scored = read !== undefined;
+  if (card.mode === 'scores') return { name: card.name, outcome, mode: 'scores', score: scored ? compareScores(read?.rows ?? null, card.answer) : null };
+  return { name: card.name, outcome, mode: 'teeCard', score: scored ? compareCard(read?.card ?? null, card.answer) : null };
+}
+
 for (const card of loaded.cards) {
   // Past the day's limit the rest would be refused too, so they aren't sent.
   if (limited) {
-    results.push({ name: card.name, outcome: 'not sent, as today’s scans ran out', score: null });
+    results.push(resultOf(card, 'not sent, as today’s scans ran out'));
     continue;
   }
   const reply = await scan(card);
   if (typeof reply.scansLeft === 'number') scansLeft = reply.scansLeft;
-  if (reply.outcome === 'read' && reply.card) results.push({ name: card.name, outcome: 'read', score: compareCard(reply.card, card.answer) });
-  else if (reply.outcome === 'unreadable') results.push({ name: card.name, outcome: 'unreadable', score: compareCard(null, card.answer) });
+  const read = card.mode === 'scores' ? reply.rows : reply.card;
+  if (reply.outcome === 'read' && read) results.push(resultOf(card, 'read', reply));
+  else if (reply.outcome === 'unreadable') results.push(resultOf(card, 'unreadable', null));
   else {
-    results.push({ name: card.name, outcome: [reply.outcome ?? 'failed', reply.reason].filter(Boolean).join(': '), score: null });
+    results.push(resultOf(card, [reply.outcome ?? 'failed', reply.reason].filter(Boolean).join(': ')));
     limited = reply.outcome === 'limit';
   }
 }
