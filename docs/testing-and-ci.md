@@ -26,7 +26,11 @@ When a change touches a Markdown document, or adds or removes one, also run:
 node scripts/check-docs.mjs   # local links and anchors resolve, and the doc map lists every document
 ```
 
-When a change touches `src/sync/`, `supabase/migrations/`,
+`scripts/scan-eval/` is TypeScript that Node runs as it is, so `test:scripts` doesn't cover
+it: its Jest tests run with `npm run test:coverage`, and the integration tests below run it
+against the local stack.
+
+When a change touches `src/sync/`, `scripts/scan-eval/`, `supabase/migrations/`,
 `supabase/functions/`, `supabase/templates/`, the auth settings in
 `supabase/config.toml`, or the site's reset and confirmation pages
 (`site/worker.ts`, `site/link-pages.ts`), run the integration tests against a

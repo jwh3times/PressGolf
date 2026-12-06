@@ -1309,6 +1309,7 @@ scripts/
   release-tag.mjs         tags v<version> on main once a release's merge passes CI, and reports whether this commit is the release (the Tag the release job)
   prepare-release.mjs     cuts Unreleased into a release and sets its version (Prepare release); prints a version's notes for its GitHub Release
   test-integration.mjs    runs the sync integration tests against the local Supabase stack
+  scan-eval/              scores the deployed scan against real scorecards' typed answers, run by hand (development.md § The scan eval)
   test-web.mjs            builds the web export and runs the Playwright suite in CI's container (Docker)
 .agents/skills/     authored agent skills (Claude Code and Codex)
 .claude/skills/     generated copy for Claude Code; do not edit

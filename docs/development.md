@@ -173,6 +173,10 @@ One more build-time variable, `GOOGLE_MAPS_ANDROID_API_KEY`, is read by
 `app.config.js` for the Android map, not by the app's code. See
 [Google Maps key](#google-maps-key-android).
 
+The scan eval, a script the maintainer runs by hand, reads three of its own,
+`SCAN_EVAL_EMAIL`, `SCAN_EVAL_PASSWORD` and `SCAN_EVAL_CARDS`; see
+[The scan eval](#the-scan-eval).
+
 For a personal Supabase project, place the URL and client key in an ignored
 `.env.local` file:
 
@@ -300,7 +304,8 @@ GitHub `production` environment.
 ### Sync integration tests
 
 `npm run test:integration` runs every `*.integration.test.ts` against a local
-Supabase stack (Docker required): the sync suites in `src/sync/` and the site's
+Supabase stack (Docker required): the sync suites in `src/sync/`, the scan eval
+([The scan eval](#the-scan-eval)), and the site's
 reset and confirmation pages (`site/__tests__/link-pages.integration.test.ts`),
 through real auth, PostgREST, row-level security, realtime and the Edge
 Functions, with every migration applied. `read-scorecard` reads with its fake
@@ -448,6 +453,92 @@ gives the function a fake GolfCourseAPI with no key, used only when the function
 served over plain http, so a hosted project never gets it. The integration tests
 turn the switch on and leave it off; to try the lookup in the app against the
 local stack, run the same `update` on the local database.
+
+### The scan eval
+
+`scripts/scan-eval/run.ts` measures how well the scan reads real scorecards
+(#403). It sends each card's photos through the deployed `read-scorecard`, signed in
+as a test account, so it measures what a golfer gets, the function's checks
+included. Then it scores the draft that comes back against the card's answer,
+typed in by hand. It's run by hand, never by CI.
+
+**It costs money.** Each photo is a paid call to the model, and each card also uses
+one of the test account's 10 scans a day. Before it sends anything, the script says
+what the run will cost, from the spec's dated estimate per photo in
+`scripts/scan-eval/cards.ts`, and how many scans it will use, then waits for a yes. It
+refuses more than 10 cards at a time.
+
+**The cards** live in `.scan-eval/` at the repository's root, which git ignores, or
+in the folder `SCAN_EVAL_CARDS` names. A photo of a scorecard is usually someone
+else's copyright, so never commit one. Each card is a folder of its own:
+
+```text
+.scan-eval/
+  pinehurst-8/
+    1-front.jpg      photos, sent in name order: 1 to 4 JPEG, PNG or WebP, each under 5 MB
+    2-back.jpg
+    answer.json      what the card prints
+```
+
+`answer.json` follows `scripts/scan-eval/example/answer.json`, whose values are made
+up. It gives the hole count (9 or 18), then each tee the card prints:
+- its name, as printed;
+- its slope and rating;
+- its `yards`, `par` and `strokeIndex` rows in hole order, as the card prints them.
+
+Use `null` for a value the card doesn't print, or for a whole row. A par or stroke
+index row the card prints once goes into every tee it covers, and a ladies' row into
+the tees it's for. Type stroke indexes as printed, even a nine-hole card's on the
+eighteen-hole scale: the eval ranks them as Press does. `scripts/scan-eval/answer.ts`
+says the same. The script checks every answer, and that each card has 1 to 4 photos,
+before it sends anything.
+
+**To run it**, have a test account on the project, made by signing up in the app
+like any golfer. Put its sign-in in `.env` at the repository's root, which git
+ignores, with the project's URL and client key, the values `.env.op` refers to
+([Environment variables](#environment-variables)):
+
+```bash
+EXPO_PUBLIC_SUPABASE_URL=<the project's URL>
+EXPO_PUBLIC_SUPABASE_ANON_KEY=<its client key>
+SCAN_EVAL_EMAIL=<the test account's email>
+SCAN_EVAL_PASSWORD=<its password>
+```
+
+Expo reads `.env` too, so `npm start` then uses that project. Only `EXPO_PUBLIC_`
+values go into the app bundle, so the test account's sign-in stays out of it.
+
+Then run:
+
+```bash
+node --env-file=.env scripts/scan-eval/run.ts
+```
+
+Add `--yes` to skip the question. Node runs the TypeScript as it is: it needs Node
+22.18 or later.
+
+**What it reports:** for each card, how many of the values it prints came back right,
+how many blank and how many wrong, its hole count included. Every wrong value is
+listed (tee, hole, field, what the card says and what came back), then the totals.
+Wrong also counts:
+- a value read where the card prints none;
+- every value of a tee the card doesn't print;
+- every value of a tee the scan gave without a name, since tees are matched by name.
+
+A tee the scan missed counts as blank, and so does every value of a card the scan
+answered it couldn't read. A card whose scan failed, or that a day's limit stopped, is
+listed but not scored, and a run that scores no card exits with an error.
+
+Stroke indexes are compared as Press would show them, so a nine-hole card's
+eighteen-hole indexes are ranked first. A misread index can then shift the rank of
+others, and count as more than one wrong, as the golfer would see it.
+
+Wrong is the number that matters: a misread stroke index puts the pops on the wrong
+holes, where a blank only asks the golfer to type it. The report holds no photo, and
+only the wrong values from the cards, so its totals can go in an issue comment.
+
+`npm run test:integration` runs the script against the local stack's fake model
+([Sync integration tests](#sync-integration-tests)), which costs nothing.
 
 ### The admin
 

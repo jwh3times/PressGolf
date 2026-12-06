@@ -39,6 +39,8 @@ none
 - `^supabase/\.temp/` — the `npx supabase link` state that `db:status` and `db:lint` use;
   recreating it needs the maintainer's login.
 - `^supabase/(\.branches/|\.env\.keys$|\.env\.local$)` — Supabase CLI branch state and local keys.
+- `^\.scan-eval/` — the scan eval's scorecard photos and hand-typed answers, kept out of git and
+  not regenerable.
 - `^\.expo/` — Expo's local device and dev-server state, not debris.
 - `^(.*/)?[^/]*\.(jks|p8|p12|key|pem|mobileprovision)$` — signing material, which is not
   regenerable.
