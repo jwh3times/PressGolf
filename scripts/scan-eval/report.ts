@@ -2,12 +2,13 @@
 // with what the card says, and the totals. No photo or card data beyond the values that
 // were wrong, so the totals can go in an issue comment as they are. A finished card's
 // scores (#463) are reported with their rates against the bar spec #461 sets.
-import { scoresAgainstBar, type CardScore, type Field, type ScoreCardScore, type ScoresVerdict, type Wrong } from './compare.ts';
+import type { Mode } from '../../supabase/functions/read-scorecard/card.ts';
+import { scoresAgainstBar, type CardScore, type Field, type FinishedCardScore, type ScoresVerdict, type Wrong } from './compare.ts';
 
 /** How a card's scan went: scored when read or unreadable, otherwise only reported. */
 export type CardResult =
-  | { name: string; outcome: string; mode: 'teeCard'; score: CardScore | null }
-  | { name: string; outcome: string; mode: 'scores'; score: ScoreCardScore | null };
+  | { name: string; outcome: string; mode: Extract<Mode, 'teeCard'>; score: CardScore | null }
+  | { name: string; outcome: string; mode: Extract<Mode, 'scores'>; score: FinishedCardScore | null };
 
 const LABELS: Record<Field, string> = {
   holeCount: 'hole count',
@@ -25,22 +26,33 @@ function wrongLine({ tee, hole, field, card, read }: Wrong): string {
 
 const share = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
 
-/** A rate to one decimal, rounded up or down, so a rate shown beside a bar never rounds onto it. */
-const rate = (part: number, whole: number, round: (n: number) => number) => `${(round((part * 1000) / whole) / 10).toFixed(1)}%`;
+/**
+ * A rate to one decimal, in tenths of a percent from whole numbers. It's rounded to the
+ * nearest unless that lands on the wrong side of its bar (`missed`, at `bar` tenths), when
+ * it's rounded away instead, so a rate just short never shows as on the bar.
+ */
+function rate(part: number, whole: number, missed: boolean, bar: number, high: boolean): string {
+  const tenths = (part * 1000) / whole;
+  let shown = Math.round(tenths);
+  if (missed && (high ? shown <= bar : shown >= bar)) shown = high ? Math.ceil(tenths) : Math.floor(tenths);
+  return `${(shown / 10).toFixed(1)}%`;
+}
 
 /** The scores' two rates, each with whether it meets the bar. */
 function barText(verdict: ScoresVerdict): string {
   const { filled, wrong, scores, filledScores } = verdict;
   const met = (yes: boolean) => (yes ? 'meeting' : 'missing');
-  const wrongs = filled === 0 ? 'Nothing filled' : `${wrong} of ${filled} filled boxes wrong (${rate(wrong, filled, Math.ceil)})`;
-  const filledText = scores === 0 ? 'no scores on the card' : `${filledScores} of ${scores} scores filled (${rate(filledScores, scores, Math.floor)})`;
+  const wrongRate = rate(wrong, filled, !verdict.wrongMet, 10, true);
+  const filledRate = rate(filledScores, scores, !verdict.filledMet, 850, false);
+  const wrongs = filled === 0 ? 'Nothing filled' : `${wrong} of ${filled} filled boxes wrong (${wrongRate})`;
+  const filledText = scores === 0 ? 'no scores on the card' : `${filledScores} of ${scores} scores filled (${filledRate})`;
   return `${wrongs}, ${met(verdict.wrongMet)} the bar of 1 in 100; ${filledText}, ${met(verdict.filledMet)} the bar of 85%.`;
 }
 
 export function reportOf(results: CardResult[]): string {
   const lines: string[] = [];
   const total = { right: 0, blank: 0, wrong: 0 };
-  const scoreCards: ScoreCardScore[] = [];
+  const scoreCards: FinishedCardScore[] = [];
   for (const result of results) {
     const { name, outcome } = result;
     if (!result.score) {
@@ -73,11 +85,11 @@ export function reportOf(results: CardResult[]): string {
   lines.push('');
   if (all > 0) {
     lines.push(
-      `Tee cards in total: ${total.right} right (${share(total.right, all)}), ${total.blank} blank (${share(total.blank, all)}), ` +
+      `Course cards in total: ${total.right} right (${share(total.right, all)}), ${total.blank} blank (${share(total.blank, all)}), ` +
         `${total.wrong} wrong (${share(total.wrong, all)}), of ${all} values.`,
     );
   }
-  if (scoreCards.length > 0) lines.push(`Score cards in total: ${barText(scoresAgainstBar(scoreCards))}`);
+  if (scoreCards.length > 0) lines.push(`Finished cards in total: ${barText(scoresAgainstBar(scoreCards))}`);
   if (all === 0 && scoreCards.length === 0) lines.push('Total: nothing scored.');
   return lines.join('\n');
 }

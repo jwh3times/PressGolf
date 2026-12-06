@@ -1,6 +1,6 @@
 // A card's answer file for the scan eval (#403): what the card holds, typed in by hand
-// from the card itself. The eval scores what `read-scorecard` reads against it. A tee
-// card's answer (below) is scanned in tee card mode; a finished card's, with `rows` in
+// from the card itself. The eval scores what `read-scorecard` reads against it. A course
+// card's answer (below), its tees' rows, is scanned in tee card mode; a finished card's, with `rows` in
 // place of `tees`, in scores mode (#463; see `checkScoreAnswer`).
 //
 // The rows are laid out as the card prints them, in the shape the model is asked for:
@@ -20,7 +20,12 @@
 // the eighteen-hole scale. Tees are matched to the scan by name, so each name is the one
 // the card prints, and no two are the same.
 
+import type { Mode } from '../../supabase/functions/read-scorecard/card.ts';
+
 export type Row = (number | null)[];
+
+/** An answer file that isn't ready, with every reason. */
+export type Problems = { ok: false; problems: string[] };
 
 export interface AnswerTee {
   name: string;
@@ -36,7 +41,7 @@ export interface Answer {
   tees: AnswerTee[];
 }
 
-export type CheckedAnswer = { ok: true; answer: Answer } | { ok: false; problems: string[] };
+export type CheckedAnswer = { ok: true; answer: Answer } | Problems;
 
 const ROWS = ['yards', 'par', 'strokeIndex'] as const;
 
@@ -109,7 +114,7 @@ export interface ScoreAnswer {
   rows: ScoreAnswerRow[];
 }
 
-export type CheckedScoreAnswer = { ok: true; answer: ScoreAnswer } | { ok: false; problems: string[] };
+export type CheckedScoreAnswer = { ok: true; answer: ScoreAnswer } | Problems;
 
 /** A finished card's answer file, checked, with every problem named. */
 export function checkScoreAnswer(json: unknown): CheckedScoreAnswer {
@@ -138,13 +143,15 @@ export function checkScoreAnswer(json: unknown): CheckedScoreAnswer {
 }
 
 /** The mode a card is scanned in, and its answer for that mode. */
-export type CardAnswer = { mode: 'teeCard'; answer: Answer } | { mode: 'scores'; answer: ScoreAnswer };
+export type CardAnswer = { mode: Extract<Mode, 'teeCard'>; answer: Answer } | { mode: Extract<Mode, 'scores'>; answer: ScoreAnswer };
 
-/** Either kind of answer file, checked: a finished card's has `rows`, a tee card's `tees`. */
-export function checkCardAnswer(json: unknown): ({ ok: true } & CardAnswer) | { ok: false; problems: string[] } {
+export type CheckedCardAnswer = ({ ok: true } & CardAnswer) | Problems;
+
+/** Either kind of answer file, checked: a finished card's has `rows`, a course card's `tees`. */
+export function checkCardAnswer(json: unknown): CheckedCardAnswer {
   const file = (json ?? {}) as { tees?: unknown; rows?: unknown };
   if (file.rows !== undefined && file.tees !== undefined) {
-    return { ok: false, problems: ['An answer is either a tee card’s tees or a finished card’s rows, not both.'] };
+    return { ok: false, problems: ['An answer is either a course card’s tees or a finished card’s rows, not both.'] };
   }
   if (file.rows !== undefined) {
     const checked = checkScoreAnswer(json);

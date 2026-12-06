@@ -1,6 +1,6 @@
 // The scan eval's cards (#403): a folder git ignores, one folder per card, each holding
 // the card's photos (JPEG, PNG or WebP, sent in name order: name them 1-front.jpg,
-// 2-back.jpg) and its answer.json (see answer.ts). A tee card's answer has `tees` and is
+// 2-back.jpg) and its answer.json (see answer.ts). A course card's answer has `tees` and is
 // scanned in tee card mode; a finished card's has `rows` and is scanned in scores mode
 // (#463). Photos of a scorecard are usually someone else's copyright, and a finished
 // card's carry the players' names, so they never go in the repository.

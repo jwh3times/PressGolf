@@ -113,7 +113,7 @@ export interface ScoreWrong {
   read: number;
 }
 
-export interface ScoreCardScore {
+export interface FinishedCardScore {
   right: number;
   blank: number;
   wrong: number;
@@ -129,8 +129,8 @@ export interface ScoreCardScore {
  * has none, on a hole it hasn't, or on a row it doesn't have is wrong too, since the
  * golfer would have to spot it and clear it.
  */
-export function compareScores(rows: ScoreRowDraft[] | null, answer: ScoreAnswer): ScoreCardScore {
-  const score: ScoreCardScore = { right: 0, blank: 0, wrong: 0, wrongs: [], rowsMissing: [], rowsExtra: [] };
+export function compareScores(rows: ScoreRowDraft[] | null, answer: ScoreAnswer): FinishedCardScore {
+  const score: FinishedCardScore = { right: 0, blank: 0, wrong: 0, wrongs: [], rowsMissing: [], rowsExtra: [] };
   const read = rows ?? [];
   const count = Math.max(read.length, answer.rows.length);
   for (let i = 0; i < count; i += 1) {
@@ -155,7 +155,7 @@ export function compareScores(rows: ScoreRowDraft[] | null, answer: ScoreAnswer)
   return score;
 }
 
-/** How the score cards did against the bar, over every card scored. */
+/** How the finished cards did against the bar, over every card scored. */
 export interface ScoresVerdict {
   /** Boxes the scan filled: right, misread, or read where the card has none. */
   filled: number;
@@ -171,8 +171,8 @@ export interface ScoresVerdict {
   filledMet: boolean;
 }
 
-/** The score cards against spec #461's bar, in whole numbers so an edge is never a rounding call. */
-export function scoresAgainstBar(cards: ScoreCardScore[]): ScoresVerdict {
+/** The finished cards against spec #461's bar, in whole numbers so an edge is never a rounding call. */
+export function scoresAgainstBar(cards: FinishedCardScore[]): ScoresVerdict {
   let right = 0;
   let blank = 0;
   let wrong = 0;

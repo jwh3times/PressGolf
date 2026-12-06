@@ -4,7 +4,7 @@
 // comes back against the card's answer, typed in by hand. Run by the maintainer, never
 // by CI: against the hosted project each photo costs money, and each card is one of the
 // test account's 10 scans a day. docs/development.md § The scan eval says how to run it.
-// Each card is scanned in the mode its answer says: a tee card's in tee card mode, a
+// Each card is scanned in the mode its answer says: a course card's in tee card mode, a
 // finished card's in scores mode (#463), so one run can hold both.
 //
 //   node --env-file=.env scripts/scan-eval/run.ts [--yes]
@@ -86,29 +86,33 @@ async function scan(card: Card): Promise<Reply> {
   }
 }
 
+/** The draft a read reply holds for the card's mode, or null when it holds none. */
+const draftIn = (card: Card, reply: Reply) => (card.mode === 'scores' ? reply.rows : reply.card) ?? null;
+
+/** A card scored against its answer: on the draft the scan read, or on nothing (`null`) when it read nothing. */
+function scored(card: Card, outcome: string, reply: Reply | null): CardResult {
+  if (card.mode === 'scores') return { name: card.name, outcome, mode: 'scores', score: compareScores(reply?.rows ?? null, card.answer) };
+  return { name: card.name, outcome, mode: 'teeCard', score: compareCard(reply?.card ?? null, card.answer) };
+}
+
+/** A card listed but not scored: its scan failed, or it wasn't sent. */
+const unscored = (card: Card, outcome: string): CardResult => ({ name: card.name, outcome, mode: card.mode, score: null });
+
 const results: CardResult[] = [];
 let scansLeft: number | undefined;
 let limited = false;
-/** A card's result: scored against its answer when the scan read it, or read nothing (`null`); otherwise not scored. */
-function resultOf(card: Card, outcome: string, read?: Reply | null): CardResult {
-  const scored = read !== undefined;
-  if (card.mode === 'scores') return { name: card.name, outcome, mode: 'scores', score: scored ? compareScores(read?.rows ?? null, card.answer) : null };
-  return { name: card.name, outcome, mode: 'teeCard', score: scored ? compareCard(read?.card ?? null, card.answer) : null };
-}
-
 for (const card of loaded.cards) {
   // Past the day's limit the rest would be refused too, so they aren't sent.
   if (limited) {
-    results.push(resultOf(card, 'not sent, as today’s scans ran out'));
+    results.push(unscored(card, 'not sent, as today’s scans ran out'));
     continue;
   }
   const reply = await scan(card);
   if (typeof reply.scansLeft === 'number') scansLeft = reply.scansLeft;
-  const read = card.mode === 'scores' ? reply.rows : reply.card;
-  if (reply.outcome === 'read' && read) results.push(resultOf(card, 'read', reply));
-  else if (reply.outcome === 'unreadable') results.push(resultOf(card, 'unreadable', null));
+  if (reply.outcome === 'read' && draftIn(card, reply)) results.push(scored(card, 'read', reply));
+  else if (reply.outcome === 'unreadable') results.push(scored(card, 'unreadable', null));
   else {
-    results.push(resultOf(card, [reply.outcome ?? 'failed', reply.reason].filter(Boolean).join(': ')));
+    results.push(unscored(card, [reply.outcome ?? 'failed', reply.reason].filter(Boolean).join(': ')));
     limited = reply.outcome === 'limit';
   }
 }

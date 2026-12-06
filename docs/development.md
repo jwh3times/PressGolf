@@ -460,7 +460,7 @@ local stack, run the same `update` on the local database.
 (#403). It sends each card's photos through the deployed `read-scorecard`, signed in
 as a test account, so it measures what a golfer gets, the function's checks
 included. Then it scores the draft that comes back against the card's answer,
-typed in by hand. A tee card is sent in `teeCard` mode and a finished card, with
+typed in by hand. A course card, printed with its tees, is sent in `teeCard` mode and a finished card, with
 handwritten scores, in `scores` mode (#463); one run can hold both. It's run by hand,
 never by CI.
 

@@ -7,7 +7,7 @@ import { compareScores, scoresAgainstBar } from '../../../scripts/scan-eval/comp
 import { reportOf } from '../../../scripts/scan-eval/report';
 
 /**
- * The scan eval's score cards (#463, spec #461): a finished card's handwritten scores,
+ * The scan eval's finished cards (#463, spec #461): a finished card's handwritten scores,
  * typed in by hand, scored against what `read-scorecard` reads in scores mode. These
  * test the parts that need no network: the answer file and the scoring against the bar.
  */
@@ -23,12 +23,12 @@ describe('a finished card’s answer file', () => {
     expect(checkCardAnswer({ holeCount: 9, rows })).toEqual({ ok: true, mode: 'scores', answer: { holeCount: 9, rows } });
   });
 
-  it('is told from a tee card’s answer by its rows', () => {
+  it('is told from a course card’s answer by its rows', () => {
     const tee = { name: 'Blue', slope: null, rating: null, yards: null, par: strokes(9, () => 4), strokeIndex: null };
     expect(checkCardAnswer({ holeCount: 9, tees: [tee] })).toMatchObject({ ok: true, mode: 'teeCard', answer: { holeCount: 9 } });
     expect(checkCardAnswer({ holeCount: 9, tees: [tee], rows: [{ name: 'JH', strokes: strokes(9, () => 4) }] })).toEqual({
       ok: false,
-      problems: ['An answer is either a tee card’s tees or a finished card’s rows, not both.'],
+      problems: ['An answer is either a course card’s tees or a finished card’s rows, not both.'],
     });
   });
 
@@ -65,7 +65,7 @@ describe('a finished card’s answer file', () => {
     expect(checkCardAnswer(example)).toMatchObject({ ok: true, mode: 'scores' });
   });
 
-  it('makes its card folder one the eval scans in scores mode, beside tee cards', () => {
+  it('makes its card folder one the eval scans in scores mode, beside course cards', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-eval-scores-'));
     try {
       const folder = (name: string, answer: unknown) => {
@@ -158,7 +158,7 @@ describe('a scores scan scored against its card’s answer', () => {
   });
 });
 
-describe('the score cards against the bar spec #461 sets', () => {
+describe('finished cards against the bar spec #461 sets', () => {
   /** A score with these counts: `misread` of the wrong ones are scores the card has. */
   const scored = (right: number, blank: number, misread: number, invented = 0) => ({
     right,
@@ -195,7 +195,7 @@ describe('the score cards against the bar spec #461 sets', () => {
     expect(scoresAgainstBar([scored(0, 17, 0)])).toMatchObject({ filled: 0, wrong: 0, wrongMet: false, filledMet: false });
   });
 
-  it('is reported per card and in total, beside the tee cards, with each wrong score and each row the scan missed', () => {
+  it('is reported per card and in total, beside the course cards, with each wrong score and each row the scan missed', () => {
     const misread = [readRow('JH', jh.strokes.map((s, i) => (i === 2 ? null : i === 4 ? 8 : s))), readRow('Dad', dad.strokes.map((s, i) => (i === 4 ? 5 : s)))];
     const report = reportOf([
       { name: 'finished', outcome: 'read', mode: 'scores', score: compareScores(misread, answerOf([jh, dad])) },
@@ -212,15 +212,18 @@ describe('the score cards against the bar spec #461 sets', () => {
         '  JH: not in the scan, so its scores count as blank',
         'tees: failed (500), so not scored.',
         '',
-        'Score cards in total: 2 of 17 filled boxes wrong (11.8%), missing the bar of 1 in 100; 16 of 26 scores filled (61.5%), missing the bar of 85%.',
+        'Finished cards in total: 2 of 17 filled boxes wrong (11.8%), missing the bar of 1 in 100; 16 of 26 scores filled (61.5%), missing the bar of 85%.',
       ].join('\n'),
     );
   });
 
   it('reports the bar’s edges as met, and a rate just past one as missed, never rounded onto it', () => {
     const line = (score: ReturnType<typeof scored>) => reportOf([{ name: 'c', outcome: 'read', mode: 'scores', score }]).split('\n').at(-1);
-    expect(line(scored(99, 0, 1))).toBe('Score cards in total: 1 of 100 filled boxes wrong (1.0%), meeting the bar of 1 in 100; 100 of 100 scores filled (100.0%), meeting the bar of 85%.');
+    expect(line(scored(99, 0, 1))).toBe('Finished cards in total: 1 of 100 filled boxes wrong (1.0%), meeting the bar of 1 in 100; 100 of 100 scores filled (100.0%), meeting the bar of 85%.');
     expect(line(scored(85, 15, 0))).toContain('85 of 100 scores filled (85.0%), meeting the bar of 85%.');
+    // Away from the bar a rate is rounded to the nearest: 1 in 9 is 11.11%, 2 of 3 is 66.67%.
+    expect(line(scored(8, 0, 1))).toContain('1 of 9 filled boxes wrong (11.1%)');
+    expect(line(scored(2, 1, 0))).toContain('2 of 3 scores filled (66.7%)');
     // 1 in 99 is 1.01%, and 1699 of 1999 is 84.99%: each is shown rounded away from the bar, never onto it.
     expect(line(scored(98, 0, 1))).toContain('1 of 99 filled boxes wrong (1.1%), missing the bar of 1 in 100');
     expect(line(scored(1699, 300, 0))).toContain('1699 of 1999 scores filled (84.9%), missing the bar of 85%.');

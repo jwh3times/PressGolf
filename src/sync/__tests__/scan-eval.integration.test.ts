@@ -89,11 +89,11 @@ describe('the scan eval against a local Supabase stack (#403)', () => {
     expect(run.out).toContain('a-misread: read. 26 right, 2 blank, 2 wrong.\n  Blue, rating: the card prints none, the scan read 36.1\n  Blue, hole 3, yards: the card says 165, the scan read 185\n');
     expect(run.out).toContain('b-no-card: unreadable. 0 right, 28 blank, 0 wrong.\n  Blue: not in the scan, so its values count as blank\n');
     expect(run.out).toContain(
-      'c-finished: read. 8 right, 0 blank, 1 wrong. 1 of 9 filled boxes wrong (11.2%), missing the bar of 1 in 100; ' +
+      'c-finished: read. 8 right, 0 blank, 1 wrong. 1 of 9 filled boxes wrong (11.1%), missing the bar of 1 in 100; ' +
         '9 of 9 scores filled (100.0%), meeting the bar of 85%.\n  JH, hole 5: the card says 6, the scan read 8\n',
     );
-    expect(run.out).toContain('Tee cards in total: 26 right (45%), 30 blank (52%), 2 wrong (3%), of 58 values.');
-    expect(run.out).toContain('Score cards in total: 1 of 9 filled boxes wrong (11.2%)');
+    expect(run.out).toContain('Course cards in total: 26 right (45%), 30 blank (52%), 2 wrong (3%), of 58 values.');
+    expect(run.out).toContain('Finished cards in total: 1 of 9 filled boxes wrong (11.1%)');
     expect(run.out).toContain('Scans left today: 7.');
   });
 
