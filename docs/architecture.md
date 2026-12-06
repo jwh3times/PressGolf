@@ -1176,13 +1176,17 @@ calls it yet, until the scan eval shows it reads handwriting well enough (#464).
   nets and press marks, and to give null for a blank, a dash, an X, a crossing-out
   or anything unclear. `scoresFrom` (`scores.ts`) never guesses a score, since a
   misread one settles money: a stroke outside 1–15 is left out, and so is a
-  column whose hole number can't be read, couldn't be a hole or is another
-  column's too; with no hole number read at all, the columns go in order from
-  hole 1. A row with no stroke left is dropped, at most 12 rows are kept, and a
-  reading with none is `unreadable`. A written total is compared with the holes
-  it covers (OUT 1–9, IN 10–18, TOTAL 1–9 or 1–18 by the card) only when every
-  one of them was read, and a disagreement is flagged in `disagree`, never
-  resolved: which is wrong is the golfer's to say.
+  column whose hole number can't be read or couldn't be a hole. When no printed
+  number could be a hole (none read, or the yards row read in their place), the
+  columns go in order from hole 1. A hole two columns share, as when both photos
+  show hole 9, keeps its stroke only where a row's readings agree. A row with no
+  stroke left is dropped, a name is cut to 40 characters, at most 12 rows are
+  kept, and a reading with none is `unreadable`. A written OUT or IN outside
+  9–135, or TOTAL outside 9–270, is left out. A written total is compared with
+  the holes it covers (OUT 1–9, IN 10–18, TOTAL 1–18 on a card with more than
+  nine columns or a hole past the ninth, 1–9 otherwise) only when every one of
+  them was read, and a disagreement is flagged in `disagree`, never resolved:
+  which is wrong is the golfer's to say.
 - **The daily limit.** Each account gets 10 scans a UTC day, one scan however
   many photos, in either mode, counted in `scorecard_scans (account, day, scans)`. The table has row-level security on and no
   policy, and is revoked from every client role; only the service role executes

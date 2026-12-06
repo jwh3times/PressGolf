@@ -15,7 +15,7 @@ function row(name: string | null, read: (number | null)[], totals: { out?: numbe
   return { name, strokes: read, out: totals.out ?? null, in: totals.in ?? null, total: totals.total ?? null };
 }
 
-const written = (out: number | null, inn: number | null, total: number | null) => ({ out, in: inn, total });
+const written = (out: number | null, back: number | null, total: number | null) => ({ out, in: back, total });
 
 describe('a reading of a finished card, checked into its scores', () => {
   it('keeps each row’s name as written and its strokes by printed hole number', () => {
@@ -48,7 +48,8 @@ describe('a reading of a finished card, checked into its scores', () => {
   });
 
   it('takes the columns in order from hole 1 when no hole number could be read', () => {
-    for (const holeNumbers of [strokes(9, () => null), [], undefined]) {
+    // Nothing read, or nothing that could be a hole: the yards row read as numbers, or noughts.
+    for (const holeNumbers of [strokes(9, () => null), [], undefined, strokes(9, (i) => 350 + i), strokes(9, () => 0)]) {
       const scores = scoresFrom({ holeNumbers, rows: [row('Ann', strokes(9, (i) => (i === 4 ? null : 4)))] })!;
       expect(scores.rows[0].holes.map((h) => h.number)).toEqual([1, 2, 3, 4, 6, 7, 8, 9]);
     }
@@ -57,12 +58,26 @@ describe('a reading of a finished card, checked into its scores', () => {
     expect(long.rows[0].holes.map((h) => h.number)).toEqual(numbered(18));
   });
 
-  it('drops a column whose hole number is unreadable, impossible, or another column’s too', () => {
+  it('drops a column whose hole number is unreadable or impossible', () => {
     const scores = scoresFrom({
-      holeNumbers: [1, 2, null, 4, 0, 19, 7, 7, 9],
+      holeNumbers: [1, 2, null, 4, 0, 19, 7, 8, 9],
       rows: [row('Ann', strokes(9, () => 4))],
     })!;
-    expect(scores.rows[0].holes.map((h) => h.number)).toEqual([1, 2, 4, 9]);
+    expect(scores.rows[0].holes.map((h) => h.number)).toEqual([1, 2, 4, 7, 8, 9]);
+  });
+
+  it('keeps a hole two columns share only where the row’s strokes agree, as when both photos show hole 9', () => {
+    // Front nine, hole 9 again at the edge of the back-nine photo, then holes 10 to 18.
+    const holeNumbers = [...numbered(9), 9, ...numbered(9, 10)];
+    const agree = row('Ann', [...strokes(9, () => 4), 4, ...strokes(9, () => 5)]);
+    const differ = row('Bo', [...strokes(9, () => 4), 6, ...strokes(9, () => 5)]);
+    const halfRead = row('Cy', [...strokes(8, () => 4), null, 5, ...strokes(9, () => 5)]);
+    const [ann, bo, cy] = scoresFrom({ holeNumbers, rows: [agree, differ, halfRead] })!.rows;
+    expect(ann.holes.map((h) => h.number)).toEqual(numbered(18));
+    expect(ann.holes[8]).toEqual({ number: 9, strokes: 4 });
+    expect(bo.holes.map((h) => h.number)).not.toContain(9);
+    expect(bo.holes).toHaveLength(17);
+    expect(cy.holes[8]).toEqual({ number: 9, strokes: 5 });
   });
 
   it('drops a row with no stroke on it, and calls a reading with no row left unreadable', () => {
@@ -78,12 +93,17 @@ describe('a reading of a finished card, checked into its scores', () => {
     expect(scoresFrom('not a reading')).toBeNull();
   });
 
-  it('keeps a name as written, trimmed, and none for a blank one', () => {
+  it('keeps a name as written, trimmed and at most 40 characters, and none for a blank one', () => {
     const scores = scoresFrom({
       holeNumbers: numbered(9),
-      rows: [row('  Jerry H. ', strokes(9, () => 4)), row('   ', strokes(9, () => 4)), row(7 as never, strokes(9, () => 4))],
+      rows: [
+        row('  Jerry H. ', strokes(9, () => 4)),
+        row('   ', strokes(9, () => 4)),
+        row(7 as never, strokes(9, () => 4)),
+        row('x'.repeat(41), strokes(9, () => 4)),
+      ],
     })!;
-    expect(scores.rows.map((r) => r.name)).toEqual(['Jerry H.', null, null]);
+    expect(scores.rows.map((r) => r.name)).toEqual(['Jerry H.', null, null, 'x'.repeat(40)]);
   });
 
   describe('the totals written on a row', () => {
@@ -111,6 +131,13 @@ describe('a reading of a finished card, checked into its scores', () => {
     it('take a nine-hole card’s TOTAL over its nine holes', () => {
       expect(scoresFrom({ holeNumbers: numbered(9), rows: [row('Ann', front, { out: 38, total: 38 })] })!.rows[0].disagree).toEqual([]);
       expect(scoresFrom({ holeNumbers: numbered(9), rows: [row('Ann', front, { total: 40 })] })!.rows[0].disagree).toEqual(['total']);
+    });
+
+    it('take an eighteen-hole card’s TOTAL over 18 holes, even when its back nine’s numbers couldn’t be read', () => {
+      const holeNumbers = [...numbered(9), ...strokes(9, () => null)];
+      const scores = scoresFrom({ holeNumbers, rows: [row('Ann', [...front, ...back], { out: 38, total: 83 })] })!;
+      expect(scores.rows[0].holes).toHaveLength(9);
+      expect(scores.rows[0].disagree).toEqual([]);
     });
 
     it('leave a back nine photographed alone with its IN checked, and its TOTAL not', () => {

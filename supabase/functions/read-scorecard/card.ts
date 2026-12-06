@@ -1,8 +1,9 @@
-// What `read-scorecard` takes and gives back, and the checks between the model and the
-// phone (#384). Plain TypeScript, importing only `_shared/tees.ts`, so the app's Jest
-// suite tests it as it is and Deno runs the same file.
+// What `read-scorecard` takes and gives back, and the tee card mode's checks between the
+// model and the phone (#384); the scores mode's are in `scores.ts` (#462). Plain
+// TypeScript, importing only `_shared/tees.ts`, so the app's Jest suite tests it as it
+// is and Deno runs the same file.
 //
-// The model reads the card into the shape `CARD_SCHEMA` describes. Structured output
+// In tee card mode the model reads the card into the shape `CARD_SCHEMA` describes. Structured output
 // guarantees that shape but not the numbers in it, so `draftFrom` (in `_shared/tees.ts`,
 // which `course-lookup` shares) checks every value itself: a par of 3 to 6, a stroke
 // index that is one of the holes and not repeated on its tee, a slope of 55 to 155, a

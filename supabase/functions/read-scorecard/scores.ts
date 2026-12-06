@@ -5,10 +5,11 @@
 // The model reads the card into the shape `SCORES_SCHEMA` describes: the printed hole
 // numbers, then each handwritten row's name, its strokes in column order and the totals
 // written on it. `scoresFrom` checks every value: a stroke of 1 to 15, a hole the card
-// could have. A stroke that fails is left empty, never guessed, since a misread score
-// settles money; the golfer types it.
+// could have, a total a row could add up to. A value that fails is left out, never
+// guessed, since a misread score settles money; the golfer types it.
 
-export type Span = 'out' | 'in' | 'total';
+/** A total written on a row: OUT for holes 1–9, IN for 10–18, TOTAL for the round. */
+export type ScoreSpan = 'out' | 'in' | 'total';
 
 /** One handwritten row of a finished card, as the checks left it. */
 export interface ScoreRowDraft {
@@ -17,9 +18,9 @@ export interface ScoreRowDraft {
   /** The holes this row has a stroke on, by hole number. */
   holes: { number: number; strokes: number }[];
   /** The totals written on the row: OUT for holes 1–9, IN for 10–18, TOTAL for the round. */
-  written: Record<Span, number | null>;
+  written: Record<ScoreSpan, number | null>;
   /** The written totals that disagree with the holes read. */
-  disagree: Span[];
+  disagree: ScoreSpan[];
 }
 
 /** The rows a scan of a finished card read. */
@@ -33,6 +34,8 @@ const MAX_STROKES = 15;
 const MAX_HOLES = 18;
 /** More rows than any card has room for: past it is a misreading. */
 const MAX_ROWS = 12;
+/** Longer than a name written on a card: the rest is a misreading. */
+const MAX_NAME = 40;
 
 interface Reading {
   holeNumbers?: unknown;
@@ -48,7 +51,7 @@ interface RowReading {
 }
 
 /** The holes each written total covers. TOTAL's last hole is the card's: 9 or 18. */
-const SPANS: Record<Span, (lastHole: number) => [number, number]> = {
+const SPANS: Record<ScoreSpan, (lastHole: number) => [number, number]> = {
   out: () => [1, 9],
   in: () => [10, 18],
   total: (lastHole) => [1, lastHole],
@@ -95,26 +98,37 @@ const integer = (value: unknown, low: number, high: number): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high ? value : null;
 
 /**
- * The hole each column of strokes is on, or null for a column to drop. With no hole
- * number read at all, the columns go in order from hole 1. With some read, a column
- * whose number can't be read, couldn't be a hole, or is another column's too is dropped:
- * which hole its strokes belong to would be a guess.
+ * The hole each column of strokes is on, or null for a column to drop. When no printed
+ * number could be a hole (none read, or the yards row read in their place), the columns
+ * go in order from hole 1. Otherwise a column whose number can't be read or couldn't be
+ * a hole is dropped: which hole its strokes belong to would be a guess.
  */
 function holeOfColumn(holeNumbers: unknown): (column: number) => number | null {
-  const printed: unknown[] = Array.isArray(holeNumbers) ? holeNumbers : [];
-  if (printed.every((value) => value === null || value === undefined)) {
-    return (column) => (column < MAX_HOLES ? column + 1 : null);
-  }
-  const read = printed.map((value) => integer(value, 1, MAX_HOLES));
-  const count = new Map<number, number>();
-  for (const number of read) if (number !== null) count.set(number, (count.get(number) ?? 0) + 1);
-  return (column) => {
-    const number = read[column] ?? null;
-    return number !== null && count.get(number) === 1 ? number : null;
-  };
+  const numbers = (Array.isArray(holeNumbers) ? holeNumbers : []).map((value) => integer(value, 1, MAX_HOLES));
+  if (numbers.every((number) => number === null)) return (column) => (column < MAX_HOLES ? column + 1 : null);
+  return (column) => numbers[column] ?? null;
 }
 
 const strokesOf = (row: RowReading): unknown[] => (Array.isArray(row.strokes) ? row.strokes : []);
+
+/**
+ * A row's strokes by hole, in hole order. A hole two columns share, as when the front
+ * and back photos both show hole 9, keeps its stroke only when every reading of it
+ * agrees; readings that differ leave it out.
+ */
+function holesOf(row: RowReading, holeOf: (column: number) => number | null): ScoreRowDraft['holes'] {
+  const readings = new Map<number, Set<number>>();
+  strokesOf(row).forEach((value, column) => {
+    const number = holeOf(column);
+    const strokes = integer(value, 1, MAX_STROKES);
+    if (number === null || strokes === null) return;
+    readings.set(number, (readings.get(number) ?? new Set()).add(strokes));
+  });
+  return [...readings]
+    .filter(([, strokes]) => strokes.size === 1)
+    .map(([number, strokes]) => ({ number, strokes: [...strokes][0] }))
+    .sort((a, b) => a.number - b.number);
+}
 
 /**
  * A row's name, strokes and written totals, checked. A written total is compared only
@@ -122,19 +136,15 @@ const strokesOf = (row: RowReading): unknown[] => (Array.isArray(row.strokes) ? 
  * which of the two is wrong is the golfer's to say.
  */
 function rowFrom(row: RowReading, holeOf: (column: number) => number | null, lastHole: number): ScoreRowDraft {
-  const name = typeof row.name === 'string' ? row.name.trim() : '';
-  const holes = strokesOf(row).flatMap((value, column) => {
-    const strokes = integer(value, 1, MAX_STROKES);
-    const number = holeOf(column);
-    return strokes === null || number === null ? [] : [{ number, strokes }];
-  });
-  const written: Record<Span, number | null> = {
+  const name = typeof row.name === 'string' ? row.name.trim().slice(0, MAX_NAME) : '';
+  const holes = holesOf(row, holeOf);
+  const written: Record<ScoreSpan, number | null> = {
     out: integer(row.out, 9, 9 * MAX_STROKES),
     in: integer(row.in, 9, 9 * MAX_STROKES),
     total: integer(row.total, 9, MAX_HOLES * MAX_STROKES),
   };
   const byHole = new Map(holes.map((hole) => [hole.number, hole.strokes]));
-  const disagree = (Object.keys(SPANS) as Span[]).filter((span) => {
+  const disagree = (Object.keys(SPANS) as ScoreSpan[]).filter((span) => {
     const [first, last] = SPANS[span](lastHole);
     let sum = 0;
     for (let number = first; number <= last; number++) {
@@ -151,10 +161,13 @@ function rowFrom(row: RowReading, holeOf: (column: number) => number | null, las
 export function scoresFrom(reading: unknown): ScoresDraft | null {
   const { holeNumbers, rows } = (reading ?? {}) as Reading;
   const holeOf = holeOfColumn(holeNumbers);
-  const read = (Array.isArray(rows) ? rows : []).map((row) => (row ?? {}) as RowReading);
-  // A card with any hole past the ninth is an eighteen-hole card, whose TOTAL covers 18.
-  const lastHole = read.some((row) => strokesOf(row).some((_, column) => (holeOf(column) ?? 0) > 9)) ? MAX_HOLES : 9;
-  const kept = read
+  const readRows = (Array.isArray(rows) ? rows : []).map((row) => (row ?? {}) as RowReading);
+  // A card with more than nine columns, or a hole past the ninth, is an eighteen-hole
+  // card, whose TOTAL covers 18, even where its back nine's numbers couldn't be read.
+  const columns = Math.max(Array.isArray(holeNumbers) ? holeNumbers.length : 0, ...readRows.map((row) => strokesOf(row).length));
+  const pastNine = Array.from({ length: columns }, (_, column) => holeOf(column) ?? 0).some((number) => number > 9);
+  const lastHole = columns > 9 || pastNine ? MAX_HOLES : 9;
+  const kept = readRows
     .map((row) => rowFrom(row, holeOf, lastHole))
     .filter((row) => row.holes.length > 0)
     .slice(0, MAX_ROWS);

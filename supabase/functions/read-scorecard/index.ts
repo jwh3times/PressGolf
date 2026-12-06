@@ -37,7 +37,7 @@ function reply(body: Reply, status: number): Response {
 }
 
 /** What each mode says when it reads nothing, and when the day's scans are gone. */
-const WORDS: Record<Mode, { unreadable: string; limit: string }> = {
+const REASONS: Record<Mode, { unreadable: string; limit: string }> = {
   teeCard: {
     unreadable: 'Couldn’t read a scorecard in those photos.',
     limit: `That’s today’s ${DAILY_SCANS} scans used. Type the course in, or scan again tomorrow.`,
@@ -49,7 +49,7 @@ const WORDS: Record<Mode, { unreadable: string; limit: string }> = {
 };
 
 const unreadable = (mode: Mode, scansLeft: number) =>
-  reply({ outcome: 'unreadable', reason: WORDS[mode].unreadable, scansLeft }, 422);
+  reply({ outcome: 'unreadable', reason: REASONS[mode].unreadable, scansLeft }, 422);
 
 /** The reader this deployment has, or none. */
 function cardReader(): CardReader | null {
@@ -129,7 +129,7 @@ Deno.serve(async (request) => {
     return reply({ outcome: 'failed' }, 500);
   }
   if (scansLeft === null) {
-    return reply({ outcome: 'limit', reason: WORDS[checked.mode].limit }, 429);
+    return reply({ outcome: 'limit', reason: REASONS[checked.mode].limit }, 429);
   }
 
   let reading: unknown;
