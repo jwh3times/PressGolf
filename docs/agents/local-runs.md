@@ -73,6 +73,11 @@ explicit `owner_id`, then apply it.
   with `name`, `api_url`, `dashboard_url` and `project_host`), as
   `scripts/supabase-secrets-push.test.mjs` does: `SUPABASE_API_URL` alone doesn't redirect
   `secrets set`.
+- **The edge runtime can serve an old copy of a module a function imports** (#387): an edit to a
+  file such as `supabase/functions/_shared/tees.ts` may not reach a running function, and the
+  integration tests then fail against code that is no longer there. Restart this project's runtime
+  container alone, `docker restart supabase_edge_runtime_PressGolf`, before blaming the change;
+  never another project's containers.
 
 ## Linting workflows and scripts
 

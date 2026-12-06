@@ -255,6 +255,22 @@ substitute for assistive-technology use on both platforms.
   the text (`src/app/__tests__/accessible-controls.test.tsx`). The web suite
   passes the screen on its way to the course map without checking it, and none
   of it has been tried with VoiceOver or TalkBack or at the largest text size.
+- Looking a course up online (#387) is a named button, **Look it up online**,
+  offered only while the server has the lookup on, and the card's sentence says
+  so in words ("Scan its scorecard, look it up online or type it in"). While it
+  searches it is renamed **Looking it up…** and reads as disabled. The matches,
+  under "From GolfCourseAPI.com", are text with a **Use** chip each, named with
+  the course and its town ("Use Pine Hollow Golf Club, Asheboro, NC") so two
+  courses with one name are told apart by ear, and renamed "Opening …" and
+  disabled while that course is fetched. Finding nothing, no signal, a lookup
+  turned off, a course gone or unusable, and a failure are shown and announced
+  with `announceForAccessibility`, and polite on Android. In the draft it opens,
+  a value it filled is marked in words like a scan's ("From the online lookup.
+  Check it against the card.", "Hole 1 came from the online lookup: check it").
+  Jest covers the names, the disabled states and the messages
+  (`src/app/__tests__/course-library.test.tsx`). The web suite doesn't show it,
+  since the demo types its courses in and the lookup is off, and none of it has
+  been tried with VoiceOver or TalkBack or at the largest text size.
 
 Relevant tests and helpers:
 
