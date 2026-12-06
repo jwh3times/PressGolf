@@ -36,6 +36,14 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   overwritten: on one someone else added, the differences join the changes you send as one
   suggestion; on one you added, you can use them. A tag that's missing or out of range is left
   blank, never guessed.
+- Press can look a course up on GolfCourseAPI.com (#387), switched off on the server until the
+  maintainer goes live. While it's on, a search with no match in the library offers
+  **Look it up online**. It lists that site's courses by the name you typed, each with its town,
+  and the one you pick opens in the editor as a new course. That course has every tee, women's
+  ones named as such, with slope, rating, par, stroke index and yards, each marked as from the
+  online lookup until you check it. A value outside the scan's checks is left blank. Nothing
+  reaches the library until you save. Only the name you typed, and then the course you picked, go
+  to GolfCourseAPI.com, one lookup at a time. While it's off, the button isn't shown.
 
 ### Changed
 

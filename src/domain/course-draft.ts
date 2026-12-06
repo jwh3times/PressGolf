@@ -2,7 +2,7 @@
  * A draft course (#383): a new course in the course editor before the golfer saves it.
  *
  * Every way of creating a course ends here: typing it in, a scan of the scorecard
- * (#385), OpenStreetMap's par and stroke index (#386), and later an online lookup. A
+ * (#385), OpenStreetMap's par and stroke index (#386), and the online lookup (#387). A
  * value one of those filled carries a mark of where it came from until the golfer confirms it, by changing it or
  * by saying the lot is right. A value a source couldn't give stays blank: a draft's
  * par, stroke index or yards of 0 is a blank, and so is an empty tee name. Nothing in a
@@ -172,9 +172,35 @@ export interface ReadTees {
  * blank, for the golfer to type, never filled in for them.
  */
 export function draftFromScan(name: string, read: ReadTees, now: number = Date.now()): CourseDraft {
+  return draftFromRead(name, read, 'scan', now);
+}
+
+/** A course the online lookup found (#387): its tees as GolfCourseAPI.com gave them, checked like a scan's. */
+export interface LookedUpCourse {
+  name: string | null;
+  location: LatLng | null;
+  card: ReadTees;
+}
+
+/**
+ * A new course from the online lookup (#387): its name, location and tees, each value
+ * marked as from the lookup until the golfer confirms it. A name or location the
+ * lookup hadn't is left for the golfer to give, like every other blank.
+ */
+export function draftFromLookup(found: LookedUpCourse, now: number = Date.now()): CourseDraft {
+  const draft = draftFromRead(found.name ?? '', found.card, 'lookup', now);
+  const marks = { ...draft.marks };
+  if (found.name) marks[courseField('name')] = 'lookup';
+  if (found.location) marks[courseField('location')] = 'lookup';
+  const course = found.location ? { ...draft.course, location: found.location } : draft.course;
+  return { course, marks };
+}
+
+/** A new course from tees a source read, every value it gave marked as from it. */
+function draftFromRead(name: string, read: ReadTees, source: CourseSource, now: number): CourseDraft {
   const marks: SourceMarks = {};
   const mark = (field: string, value: unknown) => {
-    if (value !== null && value !== undefined) marks[field] = 'scan';
+    if (value !== null && value !== undefined) marks[field] = source;
   };
   const tees = read.tees.map((scanned): Tee => {
     const id = makeId('t');

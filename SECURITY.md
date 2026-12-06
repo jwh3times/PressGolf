@@ -36,7 +36,7 @@ maintain parallel release branches yet.
   service role alone) approves or declines. Only the admin deletes a course or
   merges one into another, through the `delete_course` and `merge_courses`
   functions; the record of what was removed (`course_removals`) holds course ids
-  and versions only, and every signed-in account reads it. CI exercises 205
+  and versions only, and every signed-in account reads it. CI exercises 209
   isolation and write-boundary assertions against Postgres 16 (December 2026).
 - Demo and live data use different storage namespaces, and demo data is never
   uploaded.
@@ -45,9 +45,9 @@ maintain parallel release branches yet.
   those values.
 - A Supabase service-role/secret key, database password, GitHub token, or
   1Password token must never be included in a client build or committed file.
-- The service role is used at run time only in the two Edge Functions,
-  `delete-account` and `read-scorecard`, each of which verifies the caller's
-  token itself and acts only on the account in it.
+- The service role is used at run time only in the three Edge Functions,
+  `delete-account`, `read-scorecard` and `course-lookup`, each of which verifies
+  the caller's token itself and acts on no account but the one in it.
 - Deleting an account goes through `delete-account`. It deletes only the account
   in the verified token, with what that account organised, and re-checks the
   password itself. The SQL function it calls can be executed only by the service
@@ -64,6 +64,14 @@ maintain parallel release branches yet.
   functions only the service role can execute. A local stack reads with a fake
   model, which a hosted project, served over https, never gets. See
   [architecture.md](docs/architecture.md#reading-a-scorecard).
+- `course-lookup` sends GolfCourseAPI.com only the course name a golfer typed, or
+  the id of the course they picked, with a key that is a function secret
+  (`GOLFCOURSEAPI_KEY`), never in the app. It stores nothing. It answers only
+  while its switch in `server_switches` is on; that table has row-level security
+  on and no policy, so no client can read a switch or turn one on, and CI asserts
+  it starts off. A local stack asks a fake API, which a hosted project never
+  gets. See
+  [architecture.md](docs/architecture.md#looking-a-course-up-online).
 - Asking for a password reset never reveals whether an address has an account.
   The reset and confirmation links open pages on pressgolf.cc that spend the
   link's token only when the person presses the button, run no script, send no

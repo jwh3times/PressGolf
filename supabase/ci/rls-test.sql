@@ -681,3 +681,15 @@ do $$ begin
 exception when check_violation then raise notice 'ok: outside a merge, a posted round still keeps its version';
 end $$;
 reset role;
+
+-- ── The server's switches (#387) ───────────────────────────────────────────
+-- Only the Edge Functions read them, with the service role. With no policy on the
+-- table, row-level security alone keeps every golfer from reading or turning one on.
+select expect('the online lookup starts off', (select count(*) from server_switches where name = 'golfcourseapi_lookup' and not enabled), 1);
+set role authenticated;
+set request.jwt.claim.sub = :'bob';
+select expect('a golfer reads no switch', (select count(*) from server_switches), 0);
+update server_switches set enabled = true;
+select refused('nor adds one', $q$ insert into server_switches (name, enabled) values ('bobs_switch', true) $q$);
+reset role;
+select expect('nor turns one on', (select count(*) from server_switches where enabled), 0);

@@ -23,7 +23,9 @@ belong to one [course library](docs/architecture.md#the-course-library) that
 every signed-in account reads, and a round can be played on any of them.
 Adding a course starts with a search of the library, nearest first, and one
 that isn't there is typed in, or on a phone read from a scan of its scorecard
-for the golfer to check, with where it is. Par and stroke index can also come
+for the golfer to check, with where it is. Where the server has it switched on,
+it can be looked up online on GolfCourseAPI.com instead, its tees opening for the
+golfer to check in the same way. Par and stroke index can also come
 from OpenStreetMap where they're mapped, filling in a course being typed in or
 correcting one already in the library (as a suggestion, on someone else's). The
 account that added a course changes it and draws its out-of-bounds lines. Any
@@ -136,7 +138,7 @@ As of October 2026:
   Supabase stack (real auth, API, row-level security, realtime and the
   account-deletion function) with two accounts that must stay apart.
 - CI exports production Metro bundles for Android and iOS and verifies every
-  database migration plus 205 row-level-security assertions against Postgres 16
+  database migration plus 209 row-level-security assertions against Postgres 16
   (December 2026).
 - A scheduled and manually runnable Maestro workflow builds release apps for
   both platforms and completes a demo round through scoring, settlement, and
@@ -206,7 +208,14 @@ As of October 2026:
   OpenStreetMap ([#386](https://github.com/jwh3times/PressGolf/issues/386)) are
   there only where mappers tagged a hole's `par` and `handicap`, one of each per
   hole for whichever tee the golfer picks, and need signal like the rest of the
-  import. They have been checked in Jest, not on a phone.
+  import. They have been checked in Jest, not on a phone. Looking a course up
+  online ([#387](https://github.com/jwh3times/PressGolf/issues/387)) is off,
+  and not offered, until the server has a GolfCourseAPI.com key and its switch is
+  turned on ([development](docs/development.md#the-online-course-lookup)). It
+  needs signal and an account, sends GolfCourseAPI.com the name typed and the id
+  of the course picked, from Press's server, and has no per-account daily
+  limit. It has been checked in Jest and against a local stack with a fake
+  GolfCourseAPI, not against the real one or on a phone.
   A round keeps the course version it started on, so a par or slope corrected
   mid-round reaches it only when its organiser moves it to the newest version from
   the Format tab, with every group of its outing still being played, or chooses a

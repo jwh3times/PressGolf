@@ -252,7 +252,9 @@ To configure a project:
 
 9. Deploy the Edge Functions, or **Delete account** can't reach a server, and
    set `read-scorecard`'s `ANTHROPIC_API_KEY` secret; see
-   [Edge Functions](#edge-functions).
+   [Edge Functions](#edge-functions). The online course lookup stays off until
+   `course-lookup` has its own key and its switch is on
+   ([The online course lookup](#the-online-course-lookup)).
 
 How the reset and confirmation links work is in
 [architecture.md](architecture.md#password-reset-and-email-confirmation).
@@ -302,15 +304,16 @@ Supabase stack (Docker required): the sync suites in `src/sync/` and the site's
 reset and confirmation pages (`site/__tests__/link-pages.integration.test.ts`),
 through real auth, PostgREST, row-level security, realtime and the Edge
 Functions, with every migration applied. `read-scorecard` reads with its fake
-model there, so the suite needs no Anthropic key and spends nothing. The switch
-for it goes in `supabase/functions/.env`, which is gitignored: `supabase start`
-loads it, and `supabase secrets set` never pushes it. It doesn't go under
+model there, and `course-lookup` asks a fake GolfCourseAPI, so the suite needs no
+Anthropic or GolfCourseAPI key and spends nothing. The switches for the fakes go
+in `supabase/functions/.env`, which is gitignored: `supabase start` loads it, and
+`supabase secrets set` never pushes it. They don't go under
 `[edge_runtime.secrets]` in `supabase/config.toml`, because `secrets set` pushes
 that section to the hosted project with whatever it's given (#402). Write the
-switch once, then start the stack with only the services the app uses:
+switches once, then start the stack with only the services the app uses:
 
 ```bash
-echo 'READ_SCORECARD_FAKE_MODEL=on' > supabase/functions/.env
+printf 'READ_SCORECARD_FAKE_MODEL=on\nGOLFCOURSEAPI_FAKE=on\n' > supabase/functions/.env
 npx supabase start -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
 npm run test:integration
 npx supabase stop            # when you're done
@@ -319,7 +322,8 @@ npx supabase stop            # when you're done
 The runner reads the stack's URL, anon key and service-role key from
 `supabase status`. The account-deletion tests use the service role to read what
 a deleted account has left behind, and to try deleting an auth user who still
-has rows. The scorecard tests use it to read an account's daily scan count.
+has rows. The scorecard tests use it to read an account's daily scan count, and
+the lookup tests to turn the lookup's switch on and off; they leave it off.
 The link-page tests use it to make the token a reset or confirmation
 email would carry (`generateLink`), so no mail service is needed and Mailpit
 can stay off. Every run signs up fresh accounts and prefixes every id, so it can be
@@ -330,8 +334,8 @@ repeated against a stack that stays up. It refuses any host but `localhost` or
 doesn't apply migrations added since. A missing table in the tests usually means
 this: run `npx supabase migration up --local --include-all`. The edge runtime
 lists functions and loads `supabase/functions/.env` as it starts, so restart the
-stack after adding a function or changing that file. Without the switch, the
-scorecard tests fail with `unavailable`.
+stack after adding a function or changing that file. Without the switches, the
+scorecard tests fail with `unavailable` and the lookup tests with `off`.
 
 The stack runs on this project's own block, 54350–54359
 ([Local ports](#local-ports)), so another project's stack on Supabase's
@@ -347,12 +351,16 @@ SUPABASE_TEST_URL=http://127.0.0.1:<api> SUPABASE_TEST_ANON_KEY=<ANON_KEY from t
 
 ### Edge Functions
 
-There are two Edge Functions in `supabase/functions/`:
-`delete-account` ([Deleting an account](architecture.md#deleting-an-account))
-and `read-scorecard` ([Reading a scorecard](architecture.md#reading-a-scorecard)).
+There are three Edge Functions in `supabase/functions/`:
+`delete-account` ([Deleting an account](architecture.md#deleting-an-account)),
+`read-scorecard` ([Reading a scorecard](architecture.md#reading-a-scorecard))
+and `course-lookup` ([Looking a course up online](architecture.md#looking-a-course-up-online)).
 They run on Deno, so `tsconfig.json` leaves `supabase/functions` out and
-`oxlint` ignores `supabase`; `read-scorecard/card.ts` is plain TypeScript that
-Jest tests too. Their imports are pinned in the source, because every merge to
+`oxlint` ignores `supabase`. `read-scorecard/card.ts`, `course-lookup/course.ts`
+and the tee checks they share, `_shared/tees.ts`, are plain TypeScript that Jest
+tests too; `npm run typecheck` follows them from those tests, and
+`allowImportingTsExtensions` in `tsconfig.json` lets it read their `.ts` imports,
+which Deno needs. Their imports are pinned in the source, because every merge to
 `main` deploys them; move the pins by hand. `scripts/edge-function-pins.test.mjs`
 (in `npm run test:scripts`) fails until every `supabase-js` pin matches the
 version `package-lock.json` resolves for the app, so a supabase-js bump,
@@ -368,6 +376,7 @@ its code changes. It needs Deno 2 locally; CI doesn't run it:
 ```bash
 deno check --no-config --node-modules-dir=none supabase/functions/delete-account/index.ts
 deno check --no-config --node-modules-dir=none supabase/functions/read-scorecard/index.ts
+deno check --no-config --node-modules-dir=none supabase/functions/course-lookup/index.ts
 ```
 
 A plain `deno check` fails here with `Could not find "@supabase/supabase-js" in a
@@ -392,17 +401,53 @@ section stays empty; `scripts/supabase-secrets-push.test.mjs` (in
 The local stack needs no key: `READ_SCORECARD_FAKE_MODEL=on` in the gitignored
 `supabase/functions/.env` ([Sync integration tests](#sync-integration-tests))
 gives it the fake model, which the function uses only when served over plain
-http.
+http. `course-lookup` has a key of its own too, `GOLFCOURSEAPI_KEY`, and a fake
+in the same way ([The online course lookup](#the-online-course-lookup)).
 
-CI's `migrate` job deploys both. To deploy them to a personal project:
+CI's `migrate` job deploys all three. To deploy them to a personal project:
 
 ```bash
 npx supabase functions deploy delete-account --remote=<project-ref> --use-api
 npx supabase functions deploy read-scorecard --remote=<project-ref> --use-api
+npx supabase functions deploy course-lookup --remote=<project-ref> --use-api
 ```
 
 `supabase/config.toml` turns off the platform's token check for each
 (`verify_jwt = false`), because each function checks the token itself.
+
+### The online course lookup
+
+`course-lookup` looks a course up on GolfCourseAPI.com when a golfer asks
+([how](architecture.md#looking-a-course-up-online)). It is off, and the app
+doesn't offer **Look it up online**, until both of these hold:
+
+1. The function has an API: the `GOLFCOURSEAPI_KEY` function secret, the key of
+   Press's GolfCourseAPI.com account, set like `ANTHROPIC_API_KEY`
+   ([Edge Functions](#edge-functions)) and never in the app:
+
+   ```bash
+   npx supabase secrets set GOLFCOURSEAPI_KEY=<key> --remote=<project-ref>
+   ```
+
+2. Its switch is on. Switches are rows in `server_switches`, which no client can
+   read or write; the migration adds `golfcourseapi_lookup`, off. Turn it on in the
+   Supabase dashboard's SQL editor, which runs as the service role:
+
+   ```sql
+   update server_switches set enabled = true where name = 'golfcourseapi_lookup';
+   ```
+
+   Set `enabled = false` to turn it off again; no app build or deploy is needed
+   either way. The app asks once, as the library search opens, so an open search
+   learns of the change the next time it opens; one still offering the lookup
+   after it's turned off says the lookup is off.
+
+On the local stack, `GOLFCOURSEAPI_FAKE=on` in the gitignored
+`supabase/functions/.env` ([Sync integration tests](#sync-integration-tests))
+gives the function a fake GolfCourseAPI with no key, used only when the function is
+served over plain http, so a hosted project never gets it. The integration tests
+turn the switch on and leave it off; to try the lookup in the app against the
+local stack, run the same `update` on the local database.
 
 ### The admin
 

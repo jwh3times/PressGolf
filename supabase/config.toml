@@ -414,6 +414,10 @@ verify_jwt = false
 [functions.read-scorecard]
 verify_jwt = false
 
+# The same again (#387).
+[functions.course-lookup]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54357

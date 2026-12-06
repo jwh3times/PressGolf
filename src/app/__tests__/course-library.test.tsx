@@ -13,6 +13,7 @@ import { loadDataset, loadScanNoticeSeen, loadSettings, saveScanNoticeSeen } fro
 import { scanScorecard } from '../../hooks/scanner';
 import { readScorecard } from '../../sync/scorecard';
 import { fetchLibraryCourse, searchLibrary, type LibraryMatch } from '../../sync/library';
+import { fetchOnline, lookupIsOn, searchOnline } from '../../sync/lookup';
 import { isSupabaseConfigured } from '../../sync/supabase';
 import { useDataSync } from '../../sync/useDataSync';
 import CourseEditorScreen from '../course/[id]';
@@ -71,6 +72,8 @@ jest.mock('../../store/persistence', () => ({
 // The phone's document scanner and the server's reading of the photos (#385).
 jest.mock('../../hooks/scanner', () => ({ MAX_PHOTOS: 4, scanScorecard: jest.fn() }));
 jest.mock('../../sync/scorecard', () => ({ readScorecard: jest.fn() }));
+// The online lookup on GolfCourseAPI.com (#387).
+jest.mock('../../sync/lookup', () => ({ lookupIsOn: jest.fn(), searchOnline: jest.fn(), fetchOnline: jest.fn() }));
 jest.mock('../../sync/suggestions', () => ({ editCourse: jest.fn(), isAdmin: jest.fn(() => Promise.resolve(false)) }));
 jest.mock('../../sync/supabase', () => ({ deleteAccount: jest.fn(), isSupabaseConfigured: jest.fn(() => true) }));
 jest.mock('../../sync/library', () => ({ ...jest.requireActual('../../sync/library'), searchLibrary: jest.fn(), fetchLibraryCourse: jest.fn() }));
@@ -157,6 +160,7 @@ beforeEach(() => {
   mockHere.mockResolvedValue({ lat: 45.52, lng: -122.68 });
   mockFindCourses.mockResolvedValue([]);
   (loadScanNoticeSeen as jest.Mock).mockResolvedValue(true);
+  (lookupIsOn as jest.Mock).mockResolvedValue(false);
 });
 
 describe('finding a course in the library (#383)', () => {
@@ -548,6 +552,116 @@ describe('scanning the scorecard (#385)', () => {
     mockScan.mockRejectedValue(new Error('no scanner'));
     await user().press(screen.getByRole('button', { name: 'Scan the scorecard' }));
     expect(await screen.findByText('The scanner didn’t open. Type the course in instead.')).toBeOnTheScreen();
+  });
+});
+
+describe('looking a course up online (#387)', () => {
+  const mockOn = lookupIsOn as jest.Mock;
+  const mockSearchOnline = searchOnline as jest.Mock;
+  const mockFetchOnline = fetchOnline as jest.Mock;
+  const pineHollow = { id: '7k2m9qb4', name: 'Pine Hollow Golf Club', place: 'Asheboro, NC' };
+  const no2 = { id: '3hq8vmwz', name: 'Pinehurst Resort, No. 2', place: '' };
+  /** Pine Hollow as the lookup gives it: one tee, blank where GolfCourseAPI's values failed the checks. */
+  const found = {
+    name: 'Pine Hollow Golf Club',
+    location: { lat: 35.7, lng: -79.8 },
+    card: {
+      holeCount: 9,
+      tees: [
+        {
+          name: 'Red (women’s)',
+          slope: 118,
+          rating: 34.1,
+          holes: Array.from({ length: 9 }, (_, i) => ({ number: i + 1, par: 4, strokeIndex: i === 8 ? null : i + 1, yards: 320 })),
+        },
+      ],
+    },
+  };
+
+  /** The Courses screen, searched to nothing in the library. */
+  async function searchedToNothing() {
+    mockSearch.mockResolvedValue([]);
+    await open();
+    await user().type(screen.getByLabelText('Course name'), 'Pine Hollow');
+    expect(await screen.findByText(/No course called “Pine Hollow” in Press yet\./)).toBeOnTheScreen();
+  }
+
+  it('isn’t offered while the lookup is off, and is asked about once', async () => {
+    await searchedToNothing();
+    expect(screen.getByText(/in Press yet\. Scan its scorecard or type it in, and/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Look it up online' })).toBeNull();
+    expect(mockOn).toHaveBeenCalledTimes(1);
+  });
+
+  it('isn’t offered when Press can’t say whether it’s on', async () => {
+    mockOn.mockRejectedValue(new Error('no signal'));
+    await searchedToNothing();
+    expect(screen.queryByRole('button', { name: 'Look it up online' })).toBeNull();
+  });
+
+  it('finds the name online, and opens the course picked as a draft marked as from the lookup, saving nothing', async () => {
+    mockOn.mockResolvedValue(true);
+    mockSearchOnline.mockResolvedValue({ outcome: 'found', matches: [pineHollow, no2] });
+    mockFetchOnline.mockResolvedValue({ outcome: 'course', course: found });
+    await searchedToNothing();
+    expect(screen.getByText(/in Press yet\. Scan its scorecard, look it up online or type it in, and/)).toBeOnTheScreen();
+    await user().press(screen.getByRole('button', { name: 'Look it up online' }));
+    expect(mockSearchOnline).toHaveBeenCalledWith('Pine Hollow');
+    expect(await screen.findByText('Pine Hollow Golf Club')).toBeOnTheScreen();
+    expect(screen.getByText('Asheboro, NC')).toBeOnTheScreen();
+    expect(screen.getByText(/From GolfCourseAPI\.com/)).toBeOnTheScreen();
+
+    await user().press(screen.getByRole('button', { name: 'Use Pine Hollow Golf Club, Asheboro, NC' }));
+    expect(await screen.findByText(/Not saved yet/)).toBeOnTheScreen();
+    expect(mockFetchOnline).toHaveBeenCalledWith('7k2m9qb4');
+    const draft = store.newCourse!;
+    expect(draft.course).toMatchObject({ name: 'Pine Hollow Golf Club', location: { lat: 35.7, lng: -79.8 } });
+    expect(draft.course.tees.map((t) => t.name)).toEqual(['Red (women’s)']);
+    expect(draft.marks[courseField('location')]).toBe('lookup');
+    expect(draft.marks[teeField(draft.course.tees[0].id, 'slope')]).toBe('lookup');
+    expect(draft.marks[holeField(draft.course.tees[0].id, 9, 'strokeIndex')]).toBeUndefined();
+    expect(screen.getByLabelText('Hole 1 came from the online lookup: check it')).toBeOnTheScreen();
+    // Nothing is saved before the golfer saves it.
+    expect(store.courses.map((c) => c.id)).toEqual([mine.id]);
+  });
+
+  it('says so when it finds nothing, can’t be reached, or the course has gone, and leaves Type it in to hand', async () => {
+    mockOn.mockResolvedValue(true);
+    mockSearchOnline.mockResolvedValue({ outcome: 'found', matches: [] });
+    await searchedToNothing();
+    await user().press(screen.getByRole('button', { name: 'Look it up online' }));
+    expect(await screen.findByText('The online lookup has no course called “Pine Hollow” either.')).toBeOnTheScreen();
+
+    mockSearchOnline.mockResolvedValue({ outcome: 'failed', reason: 'Couldn’t look it up just now. Try again later, or type the course in.' });
+    await user().press(screen.getByRole('button', { name: 'Look it up online' }));
+    expect(await screen.findByText('Couldn’t look it up just now. Try again later, or type the course in.')).toBeOnTheScreen();
+
+    mockSearchOnline.mockResolvedValue({ outcome: 'found', matches: [pineHollow] });
+    mockFetchOnline.mockResolvedValue({ outcome: 'failed', reason: 'That course has gone from the online lookup. Pick another, or type it in.' });
+    await user().press(screen.getByRole('button', { name: 'Look it up online' }));
+    await user().press(await screen.findByRole('button', { name: 'Use Pine Hollow Golf Club, Asheboro, NC' }));
+    expect(await screen.findByText('That course has gone from the online lookup. Pick another, or type it in.')).toBeOnTheScreen();
+    expect(store.newCourse).toBeNull();
+    expect(screen.getByRole('button', { name: 'Type it in' })).toBeOnTheScreen();
+  });
+
+  it('greys the button while it looks, and starts afresh when the golfer changes the name', async () => {
+    mockOn.mockResolvedValue(true);
+    let answer: (value: unknown) => void = () => {};
+    mockSearchOnline.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await searchedToNothing();
+    await user().press(screen.getByRole('button', { name: 'Look it up online' }));
+    expect(screen.getByRole('button', { name: 'Looking it up…' })).toBeDisabled();
+    await act(async () => answer({ outcome: 'found', matches: [pineHollow] }));
+    expect(await screen.findByText('Pine Hollow Golf Club')).toBeOnTheScreen();
+    // While the course opens, its chip says so, aloud too, and nothing else can be asked.
+    mockFetchOnline.mockReturnValue(new Promise(() => {}));
+    await user().press(screen.getByRole('button', { name: 'Use Pine Hollow Golf Club, Asheboro, NC' }));
+    expect(screen.getByRole('button', { name: 'Opening Pine Hollow Golf Club, Asheboro, NC' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Look it up online' })).toBeDisabled();
+    await user().type(screen.getByLabelText('Course name'), 's');
+    expect(await screen.findByText(/No course called “Pine Hollows” in Press yet\./)).toBeOnTheScreen();
+    expect(screen.queryByText('Pine Hollow Golf Club')).toBeNull();
   });
 });
 

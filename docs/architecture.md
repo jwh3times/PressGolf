@@ -823,8 +823,9 @@ editor shows a blank par and stroke index as `—` and an unnamed tee's chip as
 the server doesn't. A value a source filled (a scorecard scan, OpenStreetMap or an
 online lookup) carries a source mark, by field (`SourceMarks`), until the golfer
 changes it (`edited`) or says they're all right, and saving counts as checking them.
-Only the scan and OpenStreetMap's
-[par and stroke index](#par-and-stroke-index-from-openstreetmap) fill a draft so far. Greens and the course map come once the course is
+The scan, OpenStreetMap's
+[par and stroke index](#par-and-stroke-index-from-openstreetmap) and the
+[online lookup](#look-it-up-online) fill a draft. Greens and the course map come once the course is
 saved.
 
 <a id="scanning-a-scorecard"></a>**Scanning a scorecard** (#385). On a phone, the
@@ -848,6 +849,24 @@ hole count from the card, marking every value the photos gave as from the scan a
 leaving every null blank, never filled in; it opens in the course editor like **Type it
 in**. The server's `scansLeft` is kept in memory (`scansLeft` in `AppStore`) and shown
 at 3 or fewer (`SCANS_LOW`).
+
+<a id="look-it-up-online"></a>**Look it up online** (#387). While the server has the
+[online lookup](#looking-a-course-up-online) on, the card offered after a search also
+has **Look it up online** (`src/components/LookItUp.tsx`), on phones and the web build
+alike. `useLookupOn` asks `course-lookup` once, as the search opens, and offers it only
+when the answer is `on`: no signal or any other answer leaves it hidden, and the card's
+sentence names only the ways on offer ("Scan its scorecard, look it up online or type
+it in"). A press sends the search term (`searchOnline`, `src/sync/lookup.ts`); nothing
+searches as the golfer types. The matches are listed under "From GolfCourseAPI.com",
+each with its town and a **Use** chip, in the row the library's matches use
+(`src/components/MatchRow.tsx`). **Use** fetches that one course (`fetchOnline`), and
+`draftFromLookup` opens it in the course editor like **Type it in**: its name and
+location, where the lookup has them, and every tee, the women's named "Red (women’s)",
+each value marked as from the online lookup and every null left blank. Neither call
+throws: no signal, a lookup turned off, a course gone from the API or with no tees
+Press can use, and a failure each come back as a reason, which **Look it up online**
+shows. Changing the search term starts it afresh, and nothing reaches the library
+until the course is saved.
 
 The switch started from a clean server: the migration that made the library wiped
 courses, outings, rounds and everything on them, keeping accounts, groups, rosters
@@ -881,9 +900,9 @@ the phone's. `toRows` leaves a detached day's marks on the phone with the day, a
 mark whose round the phone doesn't hold yet still goes up, since a fresh install
 takes the account's marks before the shared outings' rounds arrive.
 
-The schema has 33 application tables: 26 snapshot tables plus
+The schema has 34 application tables: 26 snapshot tables plus
 `outing_members`, `mutations`, `move_notices`, `admins`, `course_suggestions`,
-`course_removals` and `scorecard_scans`. Row-level security limits private data to its
+`course_removals`, `scorecard_scans` and `server_switches`. Row-level security limits private data to its
 owner and grants outing members only the shared reads and score/junk writes
 they need, apart from the course library and `course_removals`, which every signed-in
 account reads.
@@ -1134,7 +1153,9 @@ a golfer [scans a scorecard](#scanning-a-scorecard), and its reading fills
 - **The model.** Claude Haiku 5.5 (`claude-haiku-5-5`), through the Anthropic SDK
   with the function's `ANTHROPIC_API_KEY`, asked for a JSON-schema structured
   output (`model.ts` is the port). Structured output can't hold a value to a
-  range, so `card.ts` checks every one itself and leaves a value null rather than
+  range, so `draftFrom` (`supabase/functions/_shared/tees.ts`, which `card.ts`
+  re-exports and [`course-lookup`](#looking-a-course-up-online) shares) checks
+  every one itself and leaves a value null rather than
   guessing: par 3–6, slope 55–155, rating 55–85 for 18 holes and 27–43 for 9,
   yards 40–750, and a stroke index from 1 to the hole count. An index repeated on
   a tee is nulled on both holes, and a nine-hole card's indexes printed on the
@@ -1162,6 +1183,56 @@ a golfer [scans a scorecard](#scanning-a-scorecard), and its reading fills
   stands for a model that can't be reached. A hosted project is served over https,
   so it never gets the fake; with neither the fake nor a key, the function answers
   `unavailable`. Setup is in [Edge Functions](development.md#edge-functions).
+
+## Looking a course up online
+
+The `course-lookup` Edge Function (`supabase/functions/course-lookup/`, #387) looks a
+course up on GolfCourseAPI.com when a golfer [asks](#look-it-up-online), and gives it
+back as a draft of its tees for [a new course](#a-new-course). It looks up one course
+at a time, on a golfer's ask, and never more than was asked for: the API's terms
+forbid bulk extraction.
+
+- **On or off.** It answers `off` (`200`) to everything, whatever was asked, until
+  it has an API and its switch is on. The API is GolfCourseAPI.com's
+  (`https://api.golfcourseapi.com/v1`, `api.ts` is the port) with the function's
+  `GOLFCOURSEAPI_KEY`, or the fake below. The switch is the `golfcourseapi_lookup`
+  row of `server_switches (name, enabled)`, the server's switches, which turn a
+  server feature on or off without an app build. The table has row-level security
+  on and no policy, so no client reads or changes it; the function reads it with the
+  service role. Its migration adds the row, off. Turning it on is in
+  [The online course lookup](development.md#the-online-course-lookup).
+- **The request.** A `POST` with the golfer's bearer token, which the function
+  verifies itself (`verify_jwt = false`), like `read-scorecard`. The body is `{}`, to
+  ask whether the lookup is on; `{ search }`, 2 to 80 characters of a course's name;
+  or `{ course }`, the 8-character id of a course a search found. A body over 2,000
+  characters is refused (`413`).
+- **The reply.** An `outcome`: `on`; `found` (`200`, with up to 10 `matches` of
+  `{ id, name, place }` in the API's order, the name the club's with the course's
+  after it when the club's doesn't hold it, as "Pinehurst Resort, No. 2", and the
+  place its town and state);
+  `course` (`200`, with `course: { name, location, card }`, `card` shaped as
+  `read-scorecard`'s); `gone` (`404`, the API has no such course); `unusable`
+  (`422`, no tee, or no way to tell 9 holes from 18); `bad-request` (`400` or
+  `413`, with a reason); `not-signed-in` (`401`); or `failed` (`502` when the API
+  can't be reached in 10 seconds, turns the key away or answers with an error, and
+  `500` when the token or the switch can't be read).
+- **The checks.** `course.ts` puts the API's `male` and `female` tees into the
+  shape a scan reads a card into, a hole's `handicap` as its stroke index, and
+  `draftFrom` (`supabase/functions/_shared/tees.ts`) checks them by
+  [the scan's rules](#reading-a-scorecard), leaving a value that fails null. Each
+  list is checked on its own, so the cap of 12 tees can't cut the women's off, and
+  the women's are held to the men's hole count and named "Red (women’s)". A
+  location is kept only when the API's coordinates are on the globe.
+- **What it sends and keeps.** Only the typed name, or the id of the course picked,
+  goes to GolfCourseAPI.com, from the server: nothing of the account, and not the
+  phone's address. Each search and each course is one request on Press's account.
+  The function stores nothing, and has no per-account daily limit.
+- **The fake API.** On the local stack (`SUPABASE_URL` over plain http) with
+  `GOLFCOURSEAPI_FAKE=on` in `supabase/functions/.env`, the function asks
+  `fakeApi` in `api.ts`, which needs no key: its answers, shaped by the API's
+  OpenAPI spec (v1.4.0), are what the integration suite expects. A hosted project
+  is served over https, so it never gets the fake. Setup is in
+  [The online course lookup](development.md#the-online-course-lookup).
 
 ## Staged mutation transport
 
