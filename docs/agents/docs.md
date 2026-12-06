@@ -48,9 +48,9 @@
   `.github/workflows/`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
   `site/wrangler.jsonc`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
-  a change starts or stops needing a local check (§ Local checks, the one list of them); the paths
-  that call for the integration tests change (§ Local checks, and the copy in
-  `docs/agents/open-pr.md` § Fast checks, which `/open-pr` runs from: change both).
+  a change starts or stops needing a local check (§ Local checks, the list people follow;
+  `/open-pr` runs its own copy, `docs/agents/open-pr.md` § Fast checks, so a change to which
+  paths call for the integration tests goes in both).
 - `docs/accessibility.md` — automated guarantees, completed iOS and Android
   validation, the large-text pass, the native accessibility-tree lint, the regression checklist.
   **When:** accessible names, roles or layout branches change (`src/app/`, `src/components/`),
@@ -85,8 +85,7 @@
   about before they run, and the paths it protects, on top of its universal rules. **When:** a
   **Never run** command or a never-remove path in `docs/agents/workspace.md` changes; a release
   script or hosted-project command changes; or a command is added that an agent should be asked
-  about before it runs, because it costs money or uses the hosted project (as
-  `scripts/scan-eval/run.ts` does: § Ask commands).
+  about before it runs, because it costs money or uses the hosted project (§ Ask commands).
 - `docs/agents/*.md` (others) — the issue tracker, triage labels, domain-doc layout, and the
   skills' settings. **When:** a convention, label, route or setting changes.
 - `site/public/**/index.html` — the public support, privacy, terms and account-deletion pages at
@@ -130,9 +129,10 @@ volatile service prices or quotas outside a dated research note.
   `grep -cE "select (expect|refused|refused_by_key)\(|raise notice 'ok: [^%]" supabase/ci/rls-test.sql`
 - Migrations: `supabase/migrations/*.sql`
 - EAS profiles: the `build` and `submit` keys in `eas.json`
-- Env vars: `.env.op`; `process.env` in `app.config.js`, `src/` and `scripts/` (leaving out
-  the `GITHUB_` variables the Actions runner sets); `Deno.env.get` in
-  `supabase/functions/*/index.ts`
+- Env vars: `.env.op`; `process.env` in `app.config.js`, `src/` and `scripts/`; `Deno.env.get`
+  in `supabase/functions/`. A variable the platform sets needs no entry: the Actions runner's
+  `GITHUB_` ones, the shell's `PATH`, the Edge runtime's `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
+  `SUPABASE_SERVICE_ROLE_KEY`
 - Routes: `src/app/**/*.tsx`
 - Native flows: `.maestro/flows/*.yml`
 - Repository layout: `src/*/`, `scripts/*`, `.maestro/*` against `docs/architecture.md`

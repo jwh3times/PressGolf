@@ -1,6 +1,7 @@
 # Guard
 
-The commands and paths `scripts/guard.mjs` stops here, on top of the rules it applies everywhere.
+The commands `scripts/guard.mjs` stops or asks about here, and the paths it protects, on top of the
+rules it applies everywhere.
 Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/guard.md`.
 
 ## Deny commands
