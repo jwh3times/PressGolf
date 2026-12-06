@@ -22,6 +22,8 @@ none
 - `supabase/.temp/` — the `npx supabase link` state that `db:push`, `db:status` and
   `db:lint` use (through `--remote`); recreating it needs the maintainer's login
 - `supabase/.branches/`, `supabase/.env.keys`, `supabase/.env.local`
+- `.scan-eval/` — the scan eval's scorecard photos and their hand-typed answers, kept out of git
+  ([development § The scan eval](../development.md#the-scan-eval)); not regenerable
 - `.expo/` — Expo's local device and dev-server state, not debris
 - `*.jks`, `*.p8`, `*.p12`, `*.key`, `*.pem`, `*.mobileprovision` — signing material, not
   regenerable

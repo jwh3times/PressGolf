@@ -55,6 +55,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   back with the next sync, marked as the organiser's.
 - The account-deletion and scorecard-reading services now run supabase-js 2.120.0, the version the
   app moved to (#429).
+- A maintainer's script measures how well the scorecard scan reads real cards (#403). It sends each
+  card's photos through the same scan a golfer uses, as a test account, and scores what comes back
+  against the card typed in by hand: right, blank and wrong, with every wrong value listed. Nothing
+  in the app changes. The photos and their answers stay off the repository.
 
 ## [1.6.0] - 2026-11-28
 
