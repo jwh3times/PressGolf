@@ -25,8 +25,8 @@ with the jest-expo preset, plus a Playwright web suite for screenshots and acces
   `npm run test:scripts`, the changelog check, the agent, skill and docs checks, and "Expo SDK
   agrees with itself", `npx expo-doctor`.
 - **Expo production bundle:** `npx expo export --platform all`.
-- **UI regression and accessibility:** runs in `mcr.microsoft.com/playwright:v1.65.1-noble`, checks
-  that the installed `@playwright/test` is 1.65.1 ("Playwright matches its container"), exports
+- **UI regression and accessibility:** runs in `mcr.microsoft.com/playwright:v1.65.2-noble`, checks
+  that the installed `@playwright/test` is 1.65.2 ("Playwright matches its container"), exports
   the web build, and runs `npx playwright test`.
 - **Migrations and row-level security:** a `postgres:16` service, the migrations applied with
   `psql`, then `supabase/ci/rls-test.sql`.
@@ -122,8 +122,8 @@ review covers a grouped PR:
   jest-environment-jsdom, jest-snapshot and `@jest/globals` at `^30.0.0`. A jest major is NEEDS
   EFFORT until the jest-expo of a later SDK needs it; cite jest-expo's ranges from
   `package-lock.json`.
-- **`@playwright/test` is pinned to exactly 1.65.1, and the UI job runs in
-  `mcr.microsoft.com/playwright:v1.65.1-noble`.** A bump that does not also change that image tag
+- **`@playwright/test` is pinned to exactly 1.65.2, and the UI job runs in
+  `mcr.microsoft.com/playwright:v1.65.2-noble`.** A bump that does not also change that image tag
   and the version in the "Playwright matches its container" step fails that step by design
   (`docs/testing-and-ci.md`). `scripts/test-web.mjs` derives its image from the installed version,
   so only `ci.yml` needs the edit.
@@ -165,7 +165,7 @@ review covers a grouped PR:
   on its own branch from `main`: `npx expo install --fix` (it can exit 1 the first time and succeed
   on a second), `npx expo-doctor`, `npm run test:web`, then a `deps:` PR; once it merges, catch the
   blocked branches up (`docs/agents/merging.md`). Dependabot does not open these.
-- **`@playwright/test` bump:** the fix is to change both `1.65.1`s in `ci.yml` to the new version:
+- **`@playwright/test` bump:** the fix is to change both `1.65.2`s in `ci.yml` to the new version:
   the UI job's `container.image` tag and the version in "Playwright matches its container". That
   turns the UI job's version step green (#169, #343).
 - **`@axe-core/playwright` bump:** a new axe rule fails the UI job on existing controls. The fix is
