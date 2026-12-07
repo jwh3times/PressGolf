@@ -7,8 +7,12 @@
 //
 // Tees are matched by name, case and spacing aside. A tee on the card the scan didn't
 // give is all blanks; a tee the scan gave that the card doesn't print is all wrong.
+//
+// A finished card's scores (#463) are scored by `compareScores` and held to the bar
+// spec #461 sets by `scoresAgainstBar`.
 import type { TeesDraft } from '../../supabase/functions/_shared/tees.ts';
-import { nameKey, type Answer, type AnswerTee, type Row } from './answer.ts';
+import type { ScoreRowDraft } from '../../supabase/functions/read-scorecard/scores.ts';
+import { nameKey, type Answer, type AnswerTee, type Row, type ScoreAnswer } from './answer.ts';
 
 export type Field = 'holeCount' | 'slope' | 'rating' | 'yards' | 'par' | 'strokeIndex';
 
@@ -99,4 +103,95 @@ export function compareCard(draft: TeesDraft | null, answer: Answer): CardScore 
     compareTee(label, null, tee);
   }
   return score;
+}
+
+/** A wrong score: `card` is null where the card has no score. */
+export interface ScoreWrong {
+  row: string;
+  hole: number;
+  card: number | null;
+  read: number;
+}
+
+export interface FinishedCardScore {
+  right: number;
+  blank: number;
+  wrong: number;
+  wrongs: ScoreWrong[];
+  rowsMissing: string[];
+  rowsExtra: string[];
+}
+
+/**
+ * A scores scan against its finished card's answer. Rows are paired in order: which row
+ * is whose is the golfer's to say in the app, so the reader isn't measured on it. Each
+ * score on the card is right, blank (left empty) or wrong; a stroke read where the card
+ * has none, on a hole it hasn't, or on a row it doesn't have is wrong too, since the
+ * golfer would have to spot it and clear it.
+ */
+export function compareScores(rows: ScoreRowDraft[] | null, answer: ScoreAnswer): FinishedCardScore {
+  const score: FinishedCardScore = { right: 0, blank: 0, wrong: 0, wrongs: [], rowsMissing: [], rowsExtra: [] };
+  const read = rows ?? [];
+  const count = Math.max(read.length, answer.rows.length);
+  for (let i = 0; i < count; i += 1) {
+    const card = answer.rows[i];
+    const scan = read[i];
+    const label = card?.name ?? `Row ${i + 1} (${scan?.name ?? 'no name'})`;
+    if (!scan) score.rowsMissing.push(label);
+    if (!card) score.rowsExtra.push(label);
+    const byHole = new Map((scan?.holes ?? []).map((hole) => [hole.number, hole.strokes]));
+    const holes = new Set([...Array.from({ length: answer.holeCount }, (_, h) => h + 1), ...byHole.keys()]);
+    for (const hole of [...holes].sort((a, b) => a - b)) {
+      const want = card?.strokes[hole - 1] ?? null;
+      const got = byHole.get(hole) ?? null;
+      if (want !== null && got === want) score.right += 1;
+      else if (want !== null && got === null) score.blank += 1;
+      else if (got !== null) {
+        score.wrong += 1;
+        score.wrongs.push({ row: label, hole, card: want, read: got });
+      }
+    }
+  }
+  return score;
+}
+
+/** How the finished cards did against the bar, over every card scored. */
+export interface ScoresVerdict {
+  /** Boxes the scan filled: right, misread, or read where the card has none. */
+  filled: number;
+  /** Of those, the wrong ones. */
+  wrong: number;
+  /** Scores on the cards. */
+  scores: number;
+  /** Of those, the ones the scan filled, rightly or not. */
+  filledScores: number;
+  /** At most 1 filled box in 100 wrong: the bar that blocks. */
+  wrongMet: boolean;
+  /** At least 85% of the scores filled. */
+  filledMet: boolean;
+}
+
+/** The finished cards against spec #461's bar, in whole numbers so an edge is never a rounding call. */
+export function scoresAgainstBar(cards: FinishedCardScore[]): ScoresVerdict {
+  let right = 0;
+  let blank = 0;
+  let wrong = 0;
+  let misread = 0;
+  for (const card of cards) {
+    right += card.right;
+    blank += card.blank;
+    wrong += card.wrong;
+    misread += card.wrongs.filter((w) => w.card !== null).length;
+  }
+  const filled = right + wrong;
+  const scores = right + blank + misread;
+  const filledScores = right + misread;
+  return {
+    filled,
+    wrong,
+    scores,
+    filledScores,
+    wrongMet: filled > 0 && wrong * 100 <= filled,
+    filledMet: scores > 0 && filledScores * 100 >= scores * 85,
+  };
 }

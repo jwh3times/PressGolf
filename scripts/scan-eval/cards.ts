@@ -1,13 +1,15 @@
 // The scan eval's cards (#403): a folder git ignores, one folder per card, each holding
 // the card's photos (JPEG, PNG or WebP, sent in name order: name them 1-front.jpg,
-// 2-back.jpg) and its answer.json (see answer.ts). Photos of a scorecard are usually
-// someone else's copyright, so they never go in the repository.
+// 2-back.jpg) and its answer.json (see answer.ts). A course card's answer has `tees` and is
+// scanned in tee card mode; a finished card's has `rows` and is scanned in scores mode
+// (#463). Photos of a scorecard are usually someone else's copyright, and a finished
+// card's carry the players' names, so they never go in the repository.
 //
 // Everything is checked before anything is sent, so a mistake never spends a scan.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ImageType } from '../../supabase/functions/read-scorecard/card.ts';
-import { checkAnswer, type Answer } from './answer.ts';
+import { checkCardAnswer, type CardAnswer } from './answer.ts';
 
 // The function's own limits, from read-scorecard/card.ts. They're copied rather than
 // imported because Node would load that file as a module of unknown type, with a warning;
@@ -22,11 +24,8 @@ export interface Photo {
   mediaType: ImageType;
 }
 
-export interface Card {
-  name: string;
-  photos: Photo[];
-  answer: Answer;
-}
+/** A card's folder: its photos, and the mode it's scanned in with its answer for that mode. */
+export type Card = { name: string; photos: Photo[] } & CardAnswer;
 
 export type LoadedCards = { ok: true; cards: Card[] } | { ok: false; problems: string[] };
 
@@ -40,7 +39,7 @@ const COST_PER_PHOTO = 0.002;
 
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
 
-function readAnswer(file: string): Answer | string {
+function readAnswer(file: string): CardAnswer | string {
   if (!fs.existsSync(file)) return 'it has no answer.json.';
   let json: unknown;
   try {
@@ -48,8 +47,10 @@ function readAnswer(file: string): Answer | string {
   } catch {
     return 'answer.json isn’t JSON.';
   }
-  const checked = checkAnswer(json);
-  return checked.ok ? checked.answer : checked.problems.join(' ');
+  const checked = checkCardAnswer(json);
+  if (!checked.ok) return checked.problems.join(' ');
+  const { ok: _ok, ...answer } = checked;
+  return answer;
 }
 
 /** Each card in the folder, or every reason the folder isn't ready. */
@@ -81,7 +82,7 @@ export function loadCards(root: string): LoadedCards {
         problems.push(`${name}: ${path.basename(photo.file)} is over 5 MB; a scan takes each photo under 5 MB.`);
       }
     }
-    if (problems.length === before) cards.push({ name, photos, answer: answer as Answer });
+    if (problems.length === before) cards.push({ name, photos, ...(answer as CardAnswer) });
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, cards };
 }

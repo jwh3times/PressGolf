@@ -66,6 +66,12 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   card's photos through the same scan a golfer uses, as a test account, and scores what comes back
   against the card typed in by hand: right, blank and wrong, with every wrong value listed. Nothing
   in the app changes. The photos and their answers stay off the repository.
+- That script now measures the reading of a finished card's handwritten scores too (#463), in the
+  same run as course cards. For each finished card, and over them all, it reports how many of the
+  boxes it filled are wrong and what share of the card's scores it filled, each against the bar
+  **Scan scores** has to meet before it's built: at most 1 filled box in 100 wrong, and at least
+  85% of the scores filled. Every wrong score is listed with its row and hole. Nothing in the app
+  changes.
 
 ## [1.6.0] - 2026-11-28
 

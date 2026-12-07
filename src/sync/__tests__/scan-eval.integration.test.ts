@@ -77,15 +77,24 @@ describe('the scan eval against a local Supabase stack (#403)', () => {
     };
     card('a-misread', JSON.stringify(reading), { holeCount: 9, tees: [blue] });
     card('b-no-card', 'not a card', { holeCount: 9, tees: [{ ...blue, slope: null }] });
+    // A finished card, scanned in scores mode (#463): the scan reads JH's 6 on the 5th as an 8.
+    const strokes = [4, 5, 3, 4, 6, 4, 5, 4, 4];
+    const scores = { holeNumbers: strokes.map((_, i) => i + 1), rows: [{ name: 'JH', strokes: strokes.map((s, i) => (i === 4 ? 8 : s)), out: null, in: null, total: null }] };
+    card('c-finished', JSON.stringify(scores), { holeCount: 9, rows: [{ name: 'JH', strokes }] });
 
     const run = evalRun({ SCAN_EVAL_EMAIL: email, SCAN_EVAL_PASSWORD: PASSWORD });
     expect(run.err).toBe('');
     expect(run.status).toBe(0);
-    expect(run.out).toContain('2 cards, 2 photos. At about $0.002 a photo (2026-11-26 pricing) that costs about $0.004, and it uses 2 of the test account’s 10 scans today.');
+    expect(run.out).toContain('3 cards, 3 photos. At about $0.002 a photo (2026-11-26 pricing) that costs about $0.006, and it uses 3 of the test account’s 10 scans today.');
     expect(run.out).toContain('a-misread: read. 26 right, 2 blank, 2 wrong.\n  Blue, rating: the card prints none, the scan read 36.1\n  Blue, hole 3, yards: the card says 165, the scan read 185\n');
     expect(run.out).toContain('b-no-card: unreadable. 0 right, 28 blank, 0 wrong.\n  Blue: not in the scan, so its values count as blank\n');
-    expect(run.out).toContain('Total: 26 right (45%), 30 blank (52%), 2 wrong (3%), of 58 values.');
-    expect(run.out).toContain('Scans left today: 8.');
+    expect(run.out).toContain(
+      'c-finished: read. 8 right, 0 blank, 1 wrong. 1 of 9 filled boxes wrong (11.1%), missing the bar of 1 in 100; ' +
+        '9 of 9 scores filled (100.0%), meeting the bar of 85%.\n  JH, hole 5: the card says 6, the scan read 8\n',
+    );
+    expect(run.out).toContain('Course cards in total: 26 right (45%), 30 blank (52%), 2 wrong (3%), of 58 values.');
+    expect(run.out).toContain('Finished cards in total: 1 of 9 filled boxes wrong (11.1%)');
+    expect(run.out).toContain('Scans left today: 7.');
   });
 
   it('refuses, sending nothing, without its folder, without a sign-in, and without being told to go ahead', async () => {

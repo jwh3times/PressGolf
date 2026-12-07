@@ -208,9 +208,15 @@ describe('the cards folder, read before anything is sent', () => {
     expect(loaded).toEqual({
       ok: true,
       cards: [
-        { name: 'nine-holer', photos: [{ file: path.join(root, 'nine-holer', 'card.png'), mediaType: 'image/png' }], answer: expect.objectContaining({ holeCount: 9 }) },
+        {
+          name: 'nine-holer',
+          photos: [{ file: path.join(root, 'nine-holer', 'card.png'), mediaType: 'image/png' }],
+          mode: 'teeCard',
+          answer: expect.objectContaining({ holeCount: 9 }),
+        },
         {
           name: 'pinehurst-8',
+          mode: 'teeCard',
           photos: [
             { file: path.join(root, 'pinehurst-8', '1-front.JPEG'), mediaType: 'image/jpeg' },
             { file: path.join(root, 'pinehurst-8', '2-back.jpg'), mediaType: 'image/jpeg' },
@@ -258,7 +264,7 @@ describe('the cards folder, read before anything is sent', () => {
     card('just-fits', ['1.jpg']);
     fs.writeFileSync(path.join(root, 'just-fits', '1.jpg'), Buffer.alloc(5 * 1024 * 1024));
     expect(loadCards(root)).toEqual({ ok: false, problems: ['huge: 1.jpg is over 5 MB; a scan takes each photo under 5 MB.'] });
-    const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `card-${i}`, photos: [{ file: 'x.jpg', mediaType: 'image/jpeg' as const }], answer: answerOf([blueTee]) }));
+    const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `card-${i}`, photos: [{ file: 'x.jpg', mediaType: 'image/jpeg' as const }], mode: 'teeCard' as const, answer: answerOf([blueTee]) }));
     expect(planFor(cards(10))).toMatchObject({ ok: true });
     expect(planFor(cards(11))).toEqual({ ok: false, text: '11 cards, but the test account gets 10 scans a day. Run 10 or fewer at a time.' });
   });
