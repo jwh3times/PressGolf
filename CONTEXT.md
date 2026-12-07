@@ -16,6 +16,10 @@ _Avoid_: cancelled, discarded (discarding a card deletes it)
 A round this phone has marked as played under the Rules, a competition or a round for a handicap, where Press shows no club suggestions and not where to aim. Each phone chooses for itself, so the same round can be a tournament round on one phone and not on another; any other round shows them. Not the same as counting in the season ledger, which only a posted round does.
 _Avoid_: counted round, practice round, real round, competitive round
 
+**Solo round**:
+A round with one player, and so no games: it keeps the card and posts like any other round, adding a round played and nothing won or lost to the season ledger.
+_Avoid_: practice round, single round
+
 **Mark**:
 Where a player's ball lay when they stood at it during a round, with the club they were about to hit, or that it wasn't a full swing, or that the ball was on the green.
 _Avoid_: pin, waypoint

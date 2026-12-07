@@ -6,6 +6,7 @@ import { Avatar, Body, Card, Eyebrow, Money, Mono } from '../components/primitiv
 import { settleRound } from '../domain/engine';
 import { signedMoney } from '../domain/engine/context';
 import { buildSeason } from '../domain/season';
+import { cardSummary, cardText, isSolo } from '../domain/solo';
 import { canAbandon, useAbandonRound } from '../hooks/useAbandonRound';
 import { useStore } from '../store/AppStore';
 import { alpha } from '../theme/color';
@@ -89,6 +90,7 @@ export default function HistoryScreen() {
             const course = store.courses.find((c) => c.id === round.courseId);
             const settlement = course ? settleRound(round, course, group.players) : null;
             const you = group.youId ? settlement?.net[group.youId] ?? 0 : 0;
+            const soloCard = course && isSolo(round) ? cardSummary(round, course, group.players).total : null;
             const date = new Date(round.startedAt).toLocaleDateString(undefined, {
               month: 'short',
               day: 'numeric',
@@ -158,11 +160,16 @@ export default function HistoryScreen() {
                     ) : null}
                   </View>
                   <Text style={styles.meta}>
-                    {date} · {round.playerIds.length} players · thru {settlement?.thru ?? 0}
+                    {date} · {round.playerIds.length} player{round.playerIds.length === 1 ? '' : 's'} · thru{' '}
+                    {settlement?.thru ?? 0}
                   </Text>
                 </View>
-                {/* An abandoned round never counted, so it shows no money. */}
-                {group.youId && round.status !== 'abandoned' ? (
+                {/* An abandoned round never counted, so it shows no money; a solo round shows its score in its place (#349). */}
+                {round.status === 'abandoned' ? null : soloCard ? (
+                  <Mono size={13} style={{ color: ink.full }}>
+                    {cardText(soloCard)}
+                  </Mono>
+                ) : group.youId ? (
                   <Money cents={you} label={signedMoney(you)} size={13} />
                 ) : null}
               </Pressable>

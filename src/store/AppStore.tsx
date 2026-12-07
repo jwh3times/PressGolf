@@ -22,6 +22,7 @@ import { defaultTeams, makeId, reconcileRound } from '../domain/factory';
 import { DEFAULT_HOUSE_RULES, houseRules } from '../domain/formats';
 import { withGreen } from '../domain/geo';
 import { withHandicapPops } from '../domain/handicap';
+import { isSolo } from '../domain/solo';
 import type {
   Club,
   Course,
@@ -1200,6 +1201,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         }),
       toggleGame: (key) =>
         patchRound((r) => {
+          // A solo round has nobody to play a game against (#349).
+          if (isSolo(r)) return r;
           const on = !r.games[key].on;
           const games = { ...r.games, [key]: { ...r.games[key], on } };
           // Turning on a team game with no sides set picks the obvious default

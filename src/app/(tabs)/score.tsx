@@ -25,6 +25,7 @@ import {
 import { MANUAL_JUNK, RoundContext, matchStatus, money, wolfForHole, wolfPickForHole } from '../../domain/engine';
 import { greenFor } from '../../domain/geo';
 import { latestMark } from '../../domain/marks';
+import { isSolo } from '../../domain/solo';
 import type { JunkKind, LatLng, PlayerId } from '../../domain/types';
 import {
   MAX_CONTROL_SCALE,
@@ -109,6 +110,8 @@ export default function ScoreScreen() {
     });
   const roster = ctx.players;
   const youId = group.youId;
+  // A solo round has no games: no junk to tap and nothing for the hole to pay (#349).
+  const solo = isSolo(round);
   // How the hole plays reads from your own tee, when you're on the card.
   const playedTee = youId && round.playerIds.includes(youId) ? ctx.teeFor(youId) : ctx.tee;
   const openGuide = () =>
@@ -292,7 +295,8 @@ export default function ScoreScreen() {
                         : `picked up · counts ${gross}`
                       : gross == null
                         ? `tap ${par} for par`
-                        : `net ${net} · ${rel === 0 ? 'par' : rel! > 0 ? `+${rel}` : rel}${atMax ? ' · max' : ''}`}
+                        : // A solo round is gross only: no net (#349).
+                          `${solo ? '' : `net ${net} · `}${rel === 0 ? 'par' : rel! > 0 ? `+${rel}` : rel}${atMax ? ' · max' : ''}`}
                   </Text>
                 </View>
               </View>
@@ -371,15 +375,18 @@ export default function ScoreScreen() {
                   color={colors.accent}
                 />
               ) : null}
-              {MANUAL_JUNK.map(({ kind, label, name }) => (
-                <Chip
-                  key={kind}
-                  label={label}
-                  accessibilityLabel={`${name} for ${player.name}`}
-                  active={ctx.hasJunk(current, player.id, kind)}
-                  onPress={() => store.toggleJunk(current, player.id, kind as JunkKind)}
-                />
-              ))}
+              {/* Junk is a game: a solo round has none. */}
+              {solo
+                ? null
+                : MANUAL_JUNK.map(({ kind, label, name }) => (
+                    <Chip
+                      key={kind}
+                      label={label}
+                      accessibilityLabel={`${name} for ${player.name}`}
+                      active={ctx.hasJunk(current, player.id, kind)}
+                      onPress={() => store.toggleJunk(current, player.id, kind as JunkKind)}
+                    />
+                  ))}
               <Chip
                 label="PICK UP"
                 accessibilityLabel={`Pick up for ${player.name}`}
@@ -402,39 +409,45 @@ export default function ScoreScreen() {
         <WolfPicker hole={current} />
       ) : null}
 
-      <LinearGradient
-        colors={[colors.gradientFrom, colors.gradientTo]}
-        start={{ x: 0.12, y: 0 }}
-        end={{ x: 0.88, y: 1 }}
-        style={styles.holeCard}
-      >
-        <View style={[styles.holeCardTop, largeText ? styles.stackRow : null]}>
-          <Text style={styles.holeCardLabel}>What this hole did</Text>
-          <Mono size={10.5} style={{ color: ink.soft }}>
-            {carry > 1 ? `${carry - 1} skin${carry > 2 ? 's' : ''} riding` : 'skins clean'}
-          </Mono>
-        </View>
-        {buildHoleEvents(theme, ctx, current).map((event, i) => (
-          <View key={i} style={[styles.eventRow, largeText ? styles.stackRow : null]}>
-            <View style={[styles.eventDot, { backgroundColor: theme.tint(event.color) }]} />
-            <Text style={[styles.eventText, largeText ? styles.fullWidth : null]}>{event.text}</Text>
-            <Text
-              style={[
-                styles.eventAmount,
-                event.tone === 'won' ? { color: colors.up, fontFamily: fonts.monoBold } : null,
-              ]}
-            >
-              {event.amount}
-            </Text>
+      {/* What the hole did is money: a solo round has none. */}
+      {solo ? null : (
+        <LinearGradient
+          colors={[colors.gradientFrom, colors.gradientTo]}
+          start={{ x: 0.12, y: 0 }}
+          end={{ x: 0.88, y: 1 }}
+          style={styles.holeCard}
+        >
+          <View style={[styles.holeCardTop, largeText ? styles.stackRow : null]}>
+            <Text style={styles.holeCardLabel}>What this hole did</Text>
+            <Mono size={10.5} style={{ color: ink.soft }}>
+              {carry > 1 ? `${carry - 1} skin${carry > 2 ? 's' : ''} riding` : 'skins clean'}
+            </Mono>
           </View>
-        ))}
-      </LinearGradient>
+          {buildHoleEvents(theme, ctx, current).map((event, i) => (
+            <View key={i} style={[styles.eventRow, largeText ? styles.stackRow : null]}>
+              <View style={[styles.eventDot, { backgroundColor: theme.tint(event.color) }]} />
+              <Text style={[styles.eventText, largeText ? styles.fullWidth : null]}>{event.text}</Text>
+              <Text
+                style={[
+                  styles.eventAmount,
+                  event.tone === 'won' ? { color: colors.up, fontFamily: fonts.monoBold } : null,
+                ]}
+              >
+                {event.amount}
+              </Text>
+            </View>
+          ))}
+        </LinearGradient>
+      )}
 
       {round.games.nassau.on && youId ? (
         <PressPanel youId={youId} hole={current} />
       ) : null}
 
-      <GhostButton label="See the damage so far →" onPress={() => router.push('/settle')} />
+      <GhostButton
+        label={solo ? 'See the card so far →' : 'See the damage so far →'}
+        onPress={() => router.push('/settle')}
+      />
     </Screen>
   );
 }

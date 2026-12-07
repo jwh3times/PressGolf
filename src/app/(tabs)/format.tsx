@@ -29,6 +29,7 @@ import { fonts, radius } from '../../theme/tokens';
 import { MaxScorePicker } from '../../components/MaxScorePicker';
 import { HandicapPicker } from '../../components/HandicapPicker';
 import { describeWorking, teesChanged, workingsFor } from '../../domain/handicap';
+import { isSolo } from '../../domain/solo';
 
 export default function FormatScreen() {
   const styles = useStyles();
@@ -76,18 +77,30 @@ export default function FormatScreen() {
   const anyIndex = roster.some((p) => p.handicapIndex != null);
   /** Stake steps scale with the bet so a $100 match isn't 100 taps from $1. */
   const step = (cents: number) => (cents >= 5000 ? 1000 : cents >= 2000 ? 500 : 100);
+  // A solo round has no games, stakes, sides, presses or pops: only the tees and the course (#349).
+  const solo = isSolo(round);
 
   return (
     <Screen>
-      <View>
-        <Eyebrow>Before the first tee</Eyebrow>
-        <Display style={{ marginTop: 3 }}>What are we playing?</Display>
-        <Body style={{ color: ink.soft, marginTop: 6, lineHeight: 19 }}>
-          Stack as many as the group can stomach. Every game settles on its own line.
-        </Body>
-      </View>
+      {solo ? (
+        <View>
+          <Eyebrow>Before the first tee</Eyebrow>
+          <Display style={{ marginTop: 3 }}>A solo round</Display>
+          <Body style={{ color: ink.soft, marginTop: 6, lineHeight: 19 }}>
+            One player, so no games: the card keeps your score, stroke for stroke.
+          </Body>
+        </View>
+      ) : (
+        <View>
+          <Eyebrow>Before the first tee</Eyebrow>
+          <Display style={{ marginTop: 3 }}>What are we playing?</Display>
+          <Body style={{ color: ink.soft, marginTop: 6, lineHeight: 19 }}>
+            Stack as many as the group can stomach. Every game settles on its own line.
+          </Body>
+        </View>
+      )}
 
-      {round.entry === 'card' ? (
+      {round.entry === 'card' && !solo ? (
         <Card style={{ padding: 14, gap: 4 }}>
           <Eyebrow>Entering a finished card</Eyebrow>
           <Body style={{ color: ink.soft, lineHeight: 18 }}>
@@ -130,7 +143,7 @@ export default function FormatScreen() {
         </Card>
       ) : null}
 
-      {GAME_KEYS.map((key) => {
+      {(solo ? [] : GAME_KEYS).map((key) => {
         const meta = FORMATS[key];
         const config = round.games[key];
         const on = config.on;
@@ -230,76 +243,80 @@ export default function FormatScreen() {
         </Card>
       ) : null}
 
-      <Card style={{ padding: 16, gap: 4 }}>
-        <View style={[styles.popsHeader, largeText ? styles.stackRow : null]}>
-          <Eyebrow>Pops</Eyebrow>
-          <Text style={styles.popsMeta}>
-            {round.options.strokes === 'full' ? 'full handicaps' : 'strokes off the low man'}
-            {round.options.allowance === 100 ? '' : ` · ${round.options.allowance}%`}
-          </Text>
-        </View>
-        {roster.map((player) => {
-          const pops = round.pops[player.id] ?? 0;
-          const hint = popsHint(pops, course.tees[0].holes.length);
-          const working = workings[player.id];
-          // What the handicaps give now, which an override or a later index or rule change can leave behind.
-          const calculated = working && 'pops' in working ? working.pops : null;
-          return (
-            <View key={player.id} style={[styles.popsRow, largeText ? styles.stackRow : null]}>
-              <View style={[styles.popsIdentity, largeText ? styles.fullWidth : null]}>
-                <Avatar initials={player.initials} color={player.color} size={30} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.popsName}>{player.name}</Text>
-                  <Text style={styles.popsHint}>{anyIndex && working ? describeWorking(working) : hint}</Text>
-                  {anyIndex && working ? <Text style={styles.popsHint}>{hint}</Text> : null}
-                  {teeChanged.has(player.id) ? (
-                    <Text style={[styles.popsHint, { color: colors.accent }]}>tee changed · recalculate?</Text>
-                  ) : calculated != null && calculated !== pops ? (
-                    <Text style={[styles.popsHint, { color: colors.accent }]}>
-                      {`handicaps give ${calculated} · recalculate?`}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-              <Stepper
-                size={30}
-                minWidth={26}
-                value={String(pops)}
-                decrementLabel={`Decrease pops for ${player.name}`}
-                incrementLabel={`Increase pops for ${player.name}`}
-                onDecrement={() => store.setPops(player.id, pops - 1)}
-                onIncrement={() => store.setPops(player.id, pops + 1)}
-              />
+      {solo ? null : (
+        <>
+          <Card style={{ padding: 16, gap: 4 }}>
+            <View style={[styles.popsHeader, largeText ? styles.stackRow : null]}>
+              <Eyebrow>Pops</Eyebrow>
+              <Text style={styles.popsMeta}>
+                {round.options.strokes === 'full' ? 'full handicaps' : 'strokes off the low man'}
+                {round.options.allowance === 100 ? '' : ` · ${round.options.allowance}%`}
+              </Text>
             </View>
-          );
-        })}
-        {anyIndex ? (
-          <GhostButton
-            label="Recalculate from handicaps"
-            onPress={() => store.recalculatePops()}
-            style={{ marginTop: 10 }}
-          />
-        ) : null}
-        <GhostButton
-          dashed
-          label="Edit the roster"
-          onPress={() => router.push('/roster')}
-          style={{ marginTop: 10 }}
-        />
-      </Card>
+            {roster.map((player) => {
+              const pops = round.pops[player.id] ?? 0;
+              const hint = popsHint(pops, course.tees[0].holes.length);
+              const working = workings[player.id];
+              // What the handicaps give now, which an override or a later index or rule change can leave behind.
+              const calculated = working && 'pops' in working ? working.pops : null;
+              return (
+                <View key={player.id} style={[styles.popsRow, largeText ? styles.stackRow : null]}>
+                  <View style={[styles.popsIdentity, largeText ? styles.fullWidth : null]}>
+                    <Avatar initials={player.initials} color={player.color} size={30} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.popsName}>{player.name}</Text>
+                      <Text style={styles.popsHint}>{anyIndex && working ? describeWorking(working) : hint}</Text>
+                      {anyIndex && working ? <Text style={styles.popsHint}>{hint}</Text> : null}
+                      {teeChanged.has(player.id) ? (
+                        <Text style={[styles.popsHint, { color: colors.accent }]}>tee changed · recalculate?</Text>
+                      ) : calculated != null && calculated !== pops ? (
+                        <Text style={[styles.popsHint, { color: colors.accent }]}>
+                          {`handicaps give ${calculated} · recalculate?`}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <Stepper
+                    size={30}
+                    minWidth={26}
+                    value={String(pops)}
+                    decrementLabel={`Decrease pops for ${player.name}`}
+                    incrementLabel={`Increase pops for ${player.name}`}
+                    onDecrement={() => store.setPops(player.id, pops - 1)}
+                    onIncrement={() => store.setPops(player.id, pops + 1)}
+                  />
+                </View>
+              );
+            })}
+            {anyIndex ? (
+              <GhostButton
+                label="Recalculate from handicaps"
+                onPress={() => store.recalculatePops()}
+                style={{ marginTop: 10 }}
+              />
+            ) : null}
+            <GhostButton
+              dashed
+              label="Edit the roster"
+              onPress={() => router.push('/roster')}
+              style={{ marginTop: 10 }}
+            />
+          </Card>
 
-      <Card style={{ padding: 16 }}>
-        <HandicapPicker
-          strokes={round.options.strokes}
-          allowance={round.options.allowance}
-          onChange={(patch) => store.setOptions(patch)}
-          lockedReason={
-            round.outingId
-              ? 'Set for the whole outing, on the Field pots screen: pops come off the lowest in the whole field.'
-              : undefined
-          }
-        />
-      </Card>
+          <Card style={{ padding: 16 }}>
+            <HandicapPicker
+              strokes={round.options.strokes}
+              allowance={round.options.allowance}
+              onChange={(patch) => store.setOptions(patch)}
+              lockedReason={
+                round.outingId
+                  ? 'Set for the whole outing, on the Field pots screen: pops come off the lowest in the whole field.'
+                  : undefined
+              }
+            />
+          </Card>
+        </>
+      )}
 
       <Card style={{ padding: 16 }}>
         <MaxScorePicker
@@ -311,14 +328,24 @@ export default function FormatScreen() {
         />
       </Card>
 
-      <PrimaryButton
-        label={`Lock it in · ${money(exposure)} max exposure`}
-        onPress={() => router.push('/score')}
-      />
-      <Text style={styles.exposureNote}>
-        Worst case for one player if every remaining hole goes against them, Vegas quoted at ten
-        points a hole.
-      </Text>
+      {solo ? (
+        <>
+          {/* Its place in the hidden Pops card, for a round with games. */}
+          <GhostButton dashed label="Edit the roster" onPress={() => router.push('/roster')} />
+          <PrimaryButton label="Go to the card" onPress={() => router.push('/score')} />
+        </>
+      ) : (
+        <>
+          <PrimaryButton
+            label={`Lock it in · ${money(exposure)} max exposure`}
+            onPress={() => router.push('/score')}
+          />
+          <Text style={styles.exposureNote}>
+            Worst case for one player if every remaining hole goes against them, Vegas quoted at ten
+            points a hole.
+          </Text>
+        </>
+      )}
     </Screen>
   );
 }

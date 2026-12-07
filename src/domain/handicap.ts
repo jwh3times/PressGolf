@@ -1,4 +1,5 @@
 import { RoundContext, playerTee } from './engine/context';
+import { isSolo } from './solo';
 import type { Course, HouseRules, Player, PlayerId, Round, Tee } from './types';
 
 /** The house rules that decide pops. */
@@ -127,6 +128,8 @@ export function workingsFor(rounds: Round[], course: Course, roster: Player[]): 
 export function withHandicapPops(rounds: Round[], course: Course, roster: Player[]): Round[] {
   const workings = workingsFor(rounds, course, roster);
   return rounds.map((round) => {
+    // A solo round's score is gross: it takes no pops (#349).
+    if (isSolo(round)) return round;
     const pops = { ...round.pops };
     const handicapTees = { ...round.handicapTees };
     for (const id of round.playerIds) {
