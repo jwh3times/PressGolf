@@ -28,6 +28,13 @@ and what has gone wrong.
 - **"The base branch policy prohibits the merge" on a clean, green PR** comes from the ruleset's extra
   approval for unattributed changes. Don't retry or reach for `--admin`: hand the merge to the
   maintainer, who merges it in the web interface.
+- **A high CodeQL alert blocks the merge even when it is in a test file.** CodeQL scans test files
+  and Jest helpers too, and the ruleset blocks the merge on the alert
+  ([Repository protections](../testing-and-ci.md#repository-protections)). It is a real failure:
+  fix the code on the branch and push. Don't dismiss the alert or reach for `--admin`; dismissing
+  one is the maintainer's call. Seen once, on #470, 2026-12-07: `js/incomplete-sanitization` on a
+  `RegExp` built from a player's name escaping only `.`. Escape every metacharacter:
+  `new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))`.
 - **"Sync against a local Supabase stack" red at its "Start a local Supabase stack" step**, with
   `failed to start docker container "supabase_db_PressGolf"` ending `failed to bind host port
   0.0.0.0:54322/tcp: address already in use`, is the hosted runner, not the code (seen once, on #418,
