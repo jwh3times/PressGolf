@@ -531,9 +531,10 @@ Add `--yes` to skip the question. Node runs the TypeScript as it is: it needs No
 22.18 or later. An agent's run of it asks you first, `--yes` or not: the guard hook
 lists it under Ask commands in [`docs/agents/guard.md`](agents/guard.md).
 
-**What it reports:** for each card, how many of the values it prints came back right,
+**What it reports:** for each course card, how many of the values it prints came back right,
 how many blank and how many wrong, its hole count included. Every wrong value is
-listed (tee, hole, field, what the card says and what came back), then the totals.
+listed (tee, hole, field, what the card says and what came back), then the course
+cards' totals.
 Wrong also counts:
 - a value read where the card prints none;
 - every value of a tee the card doesn't print;
@@ -553,12 +554,14 @@ only the wrong values from the cards, so its totals can go in an issue comment.
 
 A finished card is reported per card and then over every finished card in the run,
 against the bar the scores reading has to meet (spec #461): at most 1 filled box in
-100 wrong, and at least 85% of the scores on the cards filled. Each rate is shown with
-whether it meets its bar, rounded away from the bar so a rate just short never shows as
-on it. A filled box is one the scan put a stroke in: right, misread, or where the card
-has no score, which also counts as wrong. A score left empty is blank. Every wrong
-score is listed (row, hole, what the card says and what came back). A row the scan
-missed counts as blank, and every stroke on a row the card doesn't have as wrong.
+100 wrong, and at least 85% of the scores on the cards filled. Each rate is shown to
+one decimal with whether it meets its bar; a rate that misses its bar is rounded away
+from it, so one just short never shows as on it. A filled box is one the scan put a
+stroke in: right, misread, or where the card has no score, which also counts as wrong.
+A score left empty is blank. Every wrong score is listed (row, hole, what the card says
+and what came back). A row the scan missed counts as blank, and every stroke on a row
+the card doesn't have as wrong. These lines name each row as its answer or the scan has
+it, so they carry the players' names; the totals don't.
 
 `npm run test:integration` runs the script against the local stack's fake model
 ([Sync integration tests](#sync-integration-tests)), which costs nothing.
