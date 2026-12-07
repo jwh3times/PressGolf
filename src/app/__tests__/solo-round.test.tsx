@@ -193,6 +193,11 @@ describe('a solo round (#349)', () => {
 
     const card = store.rounds.find((r) => r.id === store.cardRoundId)!;
     expect(isSolo(card)).toBe(true);
+
+    // Its Format has none of a card's game notes: no junk to leave off, no presses to add.
+    await goTo('/format');
+    expect(screen.getByText('A solo round')).toBeOnTheScreen();
+    expect(screen.queryByText('Entering a finished card')).toBeNull();
   });
 
   it('plays without game text: Format keeps the tees, the score screen keeps the card', async () => {
@@ -251,6 +256,7 @@ describe('a solo round (#349)', () => {
     await goTo('/history');
     expect(screen.getByText(`13 · ${toPar}`)).toBeOnTheScreen();
     expect(screen.getByText(/ · 1 player · thru 3$/)).toBeOnTheScreen();
+    alert.mockRestore();
   });
 
   it('shows an abandoned solo round in History with no score, as any abandoned round shows no money', async () => {

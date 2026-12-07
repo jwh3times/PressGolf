@@ -438,6 +438,13 @@ describe('home screen states', () => {
     await userEvent.setup().press(screen.getByRole('button', { name: 'Add players' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/roster');
 
+    // A group of one starts a round, but has no field for an outing.
+    useStoreValue({ group: { ...group, players: group.players.slice(0, 1) }, round: null, course: null, settlement: null });
+    await view.rerender(<HomeScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Start a round' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/new-round');
+    expect(screen.queryByRole('button', { name: 'More than one group? Set up an outing' })).toBeNull();
+
     useStoreValue({ round: null, course: null, settlement: null });
     await view.rerender(<HomeScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Start a round' }));
