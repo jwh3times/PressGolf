@@ -135,10 +135,13 @@ async function open(place: Place, stored: Record<string, unknown> = {}) {
 const user = () => userEvent.setup();
 const goTo = async (path: string) => act(async () => go({ path, params: {} }));
 
+/** A pattern matching `text` literally: every character a regular expression treats specially is escaped. */
+const literally = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 /** Leaves only Marcus picked on New round. */
 async function pickOnlyMarcus() {
   for (const player of dataset.groups[0].players.slice(1)) {
-    await user().press(screen.getByRole('button', { name: new RegExp(player.name.replace(/\./g, '\\.')) }));
+    await user().press(screen.getByRole('button', { name: literally(player.name) }));
   }
 }
 
