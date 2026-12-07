@@ -119,7 +119,7 @@ export default function RosterScreen() {
         <Eyebrow>Players</Eyebrow>
         {group.players.length === 0 ? (
           <Card style={{ padding: 16 }}>
-            <Body style={{ color: ink.soft }}>Nobody yet. Add at least two to play anything.</Body>
+            <Body style={{ color: ink.soft }}>Nobody yet. Add yourself to play a round on your own, and the group for its games.</Body>
           </Card>
         ) : null}
 

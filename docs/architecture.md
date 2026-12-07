@@ -504,7 +504,8 @@ How pops are taken is a strokes mode (`full` or `off_low`) and an allowance
 the group sets a default, each new round and outing copies it, the Format tab
 edits a round's copy, and an outing locks both for every group in it.
 
-Pops are worked out once, when a round, a card or an outing starts. After that
+Pops are worked out once, when a round, a card or an outing starts (never for a
+[solo round](#solo-rounds), which takes none). After that
 the stepper overrides them, and **Recalculate from handicaps** works them out
 again. A player with no index keeps the pops typed in, is flagged "no index",
 and is left out when finding the low man. The round remembers the tee each
@@ -538,6 +539,21 @@ live, so they are not offered.
 Saving a card with empty boxes can mark them as pick-ups. With no max score, a
 pick-up sits out the hole, so the app warns that stroke play and Stableford
 will undercount.
+
+### Solo rounds
+
+One picked player is enough to start a round, live or a card (#349); an outing
+still needs two or more. A [solo round](../CONTEXT.md) is one player with no
+outing (`isSolo` in `src/domain/solo.ts`); a group of one inside an outing is
+not one. `makeRound` starts it with every game off, the store's `toggleGame`
+refuses to turn one on, and `withHandicapPops` leaves its pops alone, so its
+score is gross. New round goes straight to the Score screen, past Format, which
+for a solo round offers no games, stakes, pops or max exposure, but keeps the
+tees, the course version and the max-score rule. In place of money, Home's
+round card, Settle and History show `cardSummary`: strokes and the score to par
+over the holes played, and on Settle each nine too. It posts and abandons like
+any round, and a posted one counts in the season ledger as a round played at
+$0.
 
 ## Outings and field pots
 

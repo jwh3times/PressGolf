@@ -430,12 +430,20 @@ describe('home screen states', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/settings');
   });
 
-  it('offers the correct empty-round actions for short and complete rosters', async () => {
-    const onePlayer = { ...group, players: group.players.slice(0, 1) };
-    useStoreValue({ group: onePlayer, round: null, course: null, settlement: null });
+  it('offers the correct empty-round actions for empty and complete rosters', async () => {
+    // One player is enough for a round (#349): only an empty roster is sent to add players.
+    const nobody = { ...group, players: [] };
+    useStoreValue({ group: nobody, round: null, course: null, settlement: null });
     const view = await render(<HomeScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Add players' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/roster');
+
+    // A group of one starts a round, but has no field for an outing.
+    useStoreValue({ group: { ...group, players: group.players.slice(0, 1) }, round: null, course: null, settlement: null });
+    await view.rerender(<HomeScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Start a round' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/new-round');
+    expect(screen.queryByRole('button', { name: 'More than one group? Set up an outing' })).toBeNull();
 
     useStoreValue({ round: null, course: null, settlement: null });
     await view.rerender(<HomeScreen />);
@@ -1065,11 +1073,13 @@ describe('setup and outing state matrices', () => {
     const user = userEvent.setup();
     view = await render(<NewRoundScreen />);
     expect(screen.getByText(/already a round going/)).toBeOnTheScreen();
-    for (const player of group.players.slice(0, 3)) {
+    for (const player of group.players) {
       await user.press(screen.getByRole('button', { name: new RegExp(player.name) }));
     }
-    expect(screen.getByRole('button', { name: 'Pick at least two players' })).toBeDisabled();
-    await user.press(screen.getByRole('button', { name: new RegExp(group.players[0].name) }));
+    expect(screen.getByRole('button', { name: 'Pick a player' })).toBeDisabled();
+    for (const player of group.players.slice(0, 2)) {
+      await user.press(screen.getByRole('button', { name: new RegExp(player.name) }));
+    }
     await user.press(screen.getByRole('button', { name: /Start · 2 players/ }));
     expect(actions.startRound).toHaveBeenCalledWith(expect.objectContaining({ courseId: course.id }), { tournament: false, remember: false });
     expect(mockRouter.replace).toHaveBeenCalledWith('/format');

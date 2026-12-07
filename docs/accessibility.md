@@ -77,6 +77,13 @@ substitute for assistive-technology use on both platforms.
   [#292](https://github.com/jwh3times/PressGolf/pull/292) merged, with
   VoiceOver on an iPhone and TalkBack on an Android phone, and at the largest
   text size on both.
+- A [solo round](architecture.md#solo-rounds)'s Settle
+  ([#349](https://github.com/jwh3times/PressGolf/issues/349)) reads each part
+  of its card (Front nine, Back nine, Total) as one element, its score to par
+  spoken in words: "Front nine: 9 of 9 holes, 2 over, 38 strokes", or "no
+  scores" before a hole of it is played. Jest finds the parts by those names.
+  It hasn't been tried yet with VoiceOver or TalkBack or at the largest text
+  size on a phone.
 - A control's name contains the words it shows, in order (WCAG 2.5.3, Label
   in Name), so a voice-control user can say what they see. axe enforces this
   from 4.14 (October 2026). Chips that show initials say them after the name

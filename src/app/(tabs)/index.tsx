@@ -21,6 +21,7 @@ import {
 import { potTotal } from '../../domain/engine';
 import { money, signedMoney } from '../../domain/engine/context';
 import { buildSeason, seasonSubtitle } from '../../domain/season';
+import { cardSummary, isSolo, toParText, type CardTotal } from '../../domain/solo';
 import {
   MAX_CONTROL_SCALE,
   useAccessibilityControlScale,
@@ -144,6 +145,7 @@ export default function HomeScreen() {
           thru={settlement.thru}
           pot={potTotal(settlement)}
           gameCount={settlement.games.length}
+          soloCard={isSolo(round) ? cardSummary(round, course, players).total : null}
           onEnterScores={() => router.push('/score')}
           standings={players
             .filter((p) => round.playerIds.includes(p.id))
@@ -159,16 +161,17 @@ export default function HomeScreen() {
         <EmptyState
           title="No round going"
           body={
-            players.length < 2
-              ? 'Add at least two players before you can tee it up.'
+            players.length === 0
+              ? 'Add a player before you can tee it up.'
               : 'Set the format, pick a course, and start entering scores.'
           }
           action={
             <View style={{ alignSelf: 'stretch', gap: 8 }}>
               <PrimaryButton
-                label={players.length < 2 ? 'Add players' : 'Start a round'}
-                onPress={() => router.push(players.length < 2 ? '/roster' : '/new-round')}
+                label={players.length === 0 ? 'Add players' : 'Start a round'}
+                onPress={() => router.push(players.length === 0 ? '/roster' : '/new-round')}
               />
+              {/* An outing needs a field of two or more; a round, one (#349). */}
               {players.length >= 2 ? (
                 <GhostButton
                   label="More than one group? Set up an outing"
@@ -180,7 +183,8 @@ export default function HomeScreen() {
         />
       )}
 
-      {round && settlement ? (
+      {/* A solo round has no games to show. */}
+      {round && settlement && !isSolo(round) ? (
         <View style={{ gap: 10 }}>
           <Eyebrow>Today’s games</Eyebrow>
           {settlement.games.length === 0 ? (
@@ -207,7 +211,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {players.length >= 2 ? (
+      {players.length >= 1 ? (
         <GhostButton
           label="Enter a finished card"
           onPress={() => router.push({ pathname: '/new-round', params: { mode: 'card' } })}
@@ -277,6 +281,7 @@ function LiveRoundCard({
   thru,
   pot,
   gameCount,
+  soloCard,
   standings,
   onEnterScores,
   largeText,
@@ -284,6 +289,8 @@ function LiveRoundCard({
   thru: number;
   pot: number;
   gameCount: number;
+  /** A solo round's card so far, shown in place of the money (#349); null for any other round. */
+  soloCard: CardTotal | null;
   standings: { id: string; initials: string; color: string; net: number }[];
   onEnterScores: () => void;
   largeText: boolean;
@@ -309,12 +316,21 @@ function LiveRoundCard({
       </View>
 
       <View style={[styles.liveMiddle, largeText ? styles.liveMiddleLarge : null]}>
-        <View>
-          <Display size={32}>{money(pot)}</Display>
-          <Text style={styles.liveSub}>
-            swinging across {gameCount} game{gameCount === 1 ? '' : 's'}
-          </Text>
-        </View>
+        {soloCard ? (
+          <View>
+            <Display size={32}>{toParText(soloCard.toPar)}</Display>
+            <Text style={styles.liveSub}>
+              {soloCard.strokes} stroke{soloCard.strokes === 1 ? '' : 's'}
+            </Text>
+          </View>
+        ) : (
+          <View>
+            <Display size={32}>{money(pot)}</Display>
+            <Text style={styles.liveSub}>
+              swinging across {gameCount} game{gameCount === 1 ? '' : 's'}
+            </Text>
+          </View>
+        )}
         <PrimaryButton
           label="Enter scores"
           onPress={onEnterScores}
@@ -322,16 +338,21 @@ function LiveRoundCard({
         />
       </View>
 
-      <Divider />
+      {/* Nobody to be up or down against in a solo round. */}
+      {soloCard ? null : (
+        <>
+          <Divider />
 
-      <View style={[styles.standings, largeText ? styles.standingsLarge : null]}>
-        {standings.map((p) => (
-          <View key={p.id} style={[styles.standing, largeText ? styles.standingLarge : null]}>
-            <Avatar initials={p.initials} color={p.color} size={34} />
-            <Money cents={p.net} label={signedMoney(p.net)} />
+          <View style={[styles.standings, largeText ? styles.standingsLarge : null]}>
+            {standings.map((p) => (
+              <View key={p.id} style={[styles.standing, largeText ? styles.standingLarge : null]}>
+                <Avatar initials={p.initials} color={p.color} size={34} />
+                <Money cents={p.net} label={signedMoney(p.net)} />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        </>
+      )}
     </LinearGradient>
   );
 }

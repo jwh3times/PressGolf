@@ -16,6 +16,15 @@ import {
 } from '../../components/primitives';
 import { canAbandon, useAbandonRound } from '../../hooks/useAbandonRound';
 import { RoundContext, money, signedMoney } from '../../domain/engine';
+import {
+  cardSummary,
+  cardText,
+  isSolo,
+  toParSpoken,
+  toParText,
+  type CardSummary,
+  type CardTotal,
+} from '../../domain/solo';
 import { useLargeText } from '../../hooks/useLargeText';
 import { useStore } from '../../store/AppStore';
 import { makeStyles, useTheme } from '../../theme/theme';
@@ -59,10 +68,15 @@ export default function SettleScreen() {
         ? `You’re down ${money(-yourNet)}`
         : 'You’re dead even';
 
+  // A solo round has no money to settle: its card stands in (#349).
+  const soloCard = isSolo(round) ? cardSummary(round, course, group.players) : null;
+
   const finish = () => {
     Alert.alert(
       'Post to the season ledger?',
-      'This closes the round and adds every net position to the season standings. You can reopen it from History.',
+      soloCard
+        ?'This closes the round and adds it to the season ledger as a round played. You can reopen it from History.'
+        : 'This closes the round and adds every net position to the season standings. You can reopen it from History.',
       [
         { text: 'Not yet', style: 'cancel' },
         {
@@ -76,6 +90,12 @@ export default function SettleScreen() {
       ],
     );
   };
+
+  if (soloCard) {
+    return (
+      <SoloSettle card={soloCard} onPost={finish} onAbandon={canAbandon(round) ? () => abandon(round) : null} />
+    );
+  }
 
   return (
     <Screen>
@@ -183,7 +203,7 @@ export default function SettleScreen() {
               </View>
               <View style={styles.netStats}>
                 <Mono size={11} style={{ color: ink.quiet }}>
-                  {toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : toPar}
+                  {toParText(toPar)}
                 </Mono>
                 <Money cents={net} label={signedMoney(net)} />
               </View>
@@ -194,6 +214,71 @@ export default function SettleScreen() {
 
       <PrimaryButton label="Post to the season ledger" onPress={finish} />
       {canAbandon(round) ? <GhostButton label="Abandon round" onPress={() => abandon(round)} /> : null}
+    </Screen>
+  );
+}
+
+/** Settle for a solo round (#349): its card in place of the money, posted like any round. */
+function SoloSettle({
+  card,
+  onPost,
+  onAbandon,
+}: {
+  card: CardSummary;
+  onPost: () => void;
+  /** Null when the round can't be abandoned. */
+  onAbandon: (() => void) | null;
+}) {
+  const styles = useStyles();
+  const { ink } = useTheme();
+  const largeText = useLargeText();
+  const { total, front, back } = card;
+  const rows: [string, CardTotal][] = back
+    ? [
+        ['Front nine', front],
+        ['Back nine', back],
+        ['Total', total],
+      ]
+    : [['Total', total]];
+  return (
+    <Screen>
+      <View>
+        <Eyebrow>Your card</Eyebrow>
+        <Display style={{ marginTop: 3 }}>{total.played === 0 ? 'No scores yet' : cardText(total)}</Display>
+        <Body style={{ color: ink.soft, marginTop: 6 }}>{`${total.played} of ${total.holes} holes`}</Body>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        {rows.map(([name, part]) => {
+          const none = part.played === 0;
+          return (
+            <View
+              key={name}
+              accessible
+              accessibilityLabel={`${name}: ${part.played} of ${part.holes} holes, ${none ? 'no scores' : `${toParSpoken(part.toPar)}, ${part.strokes} strokes`}`}
+              style={[styles.netRow, largeText ? styles.stackRow : null]}
+            >
+              <View style={[styles.netIdentity, largeText ? styles.fullWidth : null]}>
+                <Text style={styles.netName}>{name}</Text>
+                <Mono size={11} style={{ color: ink.quiet }}>
+                  {`${part.played} of ${part.holes}`}
+                </Mono>
+              </View>
+              <View style={styles.netStats}>
+                <Mono size={11} style={{ color: ink.quiet }}>
+                  {none ? '–' : toParText(part.toPar)}
+                </Mono>
+                <Mono size={15} style={{ color: ink.full }}>
+                  {none ? '–' : String(part.strokes)}
+                </Mono>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      <PrimaryButton label="Post to the season ledger" onPress={onPost} />
+      {onAbandon ? <GhostButton label="Abandon round" onPress={onAbandon} /> : null}
     </Screen>
   );
 }

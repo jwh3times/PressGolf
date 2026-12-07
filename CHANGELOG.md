@@ -51,6 +51,16 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   holes is flagged for the golfer to check. It shares the 10 scans a day with the tee card scan.
   No screen asks it yet: **Scan scores** comes once the scan is measured on real handwritten
   cards.
+- A round can be played by one player (#349): a **solo round**, for the yardages, club
+  suggestions, marked shots and a kept score when nobody else is out. Pick just yourself on
+  **New round**, live or for a finished card, from a group of any size, including a group of one;
+  outings still need two or more. A solo round has no games and no pops: it opens straight on
+  the card, Format keeps only the tees, the course version and the max-score rule, and the score
+  screen shows each hole against par with no junk, no money and no net. **Settle** shows the
+  card instead of the money (strokes, the score to par, holes played and each nine), the home
+  screen's live round shows the score to par, and **History** shows the score. It posts like any
+  round, adding a round played and nothing won or lost to the season ledger, and a tournament
+  round works the same.
 
 ### Changed
 

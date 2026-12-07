@@ -1,6 +1,7 @@
 import { currentVersion } from './course-version';
 import { DEFAULT_HOUSE_RULES, defaultFieldGames, defaultGames, defaultOptions, houseRules } from './formats';
-import type { Course, Group, Hole, MaxScoreRule, Outing, Player, PlayerId, Round, RoundEntry, TeeFormat, TeeId } from './types';
+import { isSolo } from './solo';
+import type { Course, GameKey, Group, Hole, MaxScoreRule, Outing, Player, PlayerId, Round, RoundEntry, TeeFormat, TeeId } from './types';
 
 /** Avatar colours, handed out in order so a new group looks deliberate. */
 export const PLAYER_COLORS = [
@@ -114,8 +115,12 @@ export function makeRound(
   } = {},
 ): Round {
   const entry = extras.entry ?? 'live';
-  const games = defaultGames();
   const ids = playerIds ?? group.players.map((p) => p.id);
+  const games = defaultGames();
+  // A solo round has nobody to play a game against.
+  if (isSolo({ playerIds: ids, outingId: extras.outingId ?? null })) {
+    for (const key of Object.keys(games) as GameKey[]) games[key] = { ...games[key], on: false };
+  }
   const pops: Record<PlayerId, number> = {};
   const scores: Record<PlayerId, (number | null)[]> = {};
   for (const id of ids) {

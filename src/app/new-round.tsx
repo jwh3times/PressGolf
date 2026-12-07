@@ -17,6 +17,7 @@ import {
   PrimaryButton,
 } from '../components/primitives';
 import { lastUsedTee, makeRound } from '../domain/factory';
+import { isSolo } from '../domain/solo';
 import type { PlayerId } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { alpha } from '../theme/color';
@@ -71,7 +72,8 @@ export default function NewRoundScreen() {
       : course
         ? lastUsedTee(store.rounds, group.id, course)
         : null;
-  const canStart = course != null && selected.length >= 2;
+  // One player is enough: a solo round, with no games (#349).
+  const canStart = course != null && selected.length >= 1;
 
   const toggle = (id: PlayerId) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -80,13 +82,13 @@ export default function NewRoundScreen() {
     if (!course) return;
     // Keep tee order as the group's roster order, not the order of tapping.
     const ordered = group.players.filter((p) => selected.includes(p.id)).map((p) => p.id);
-    if (cardMode) {
-      store.startCard(makeRound(group, course, ordered, { entry: 'card', playedOn: playedOn.getTime(), teeId }));
-    } else {
-      const round = makeRound(group, course, ordered, { teeId });
-      store.startRound(round, { tournament, remember: changedTournament });
-    }
-    router.replace('/format');
+    const round = cardMode
+      ? makeRound(group, course, ordered, { entry: 'card', playedOn: playedOn.getTime(), teeId })
+      : makeRound(group, course, ordered, { teeId });
+    if (cardMode) store.startCard(round);
+    else store.startRound(round, { tournament, remember: changedTournament });
+    // A solo round has no games to set, and its tee is picked above: straight to the card.
+    router.replace(isSolo(round) ? '/score' : '/format');
   };
 
   return (
@@ -240,11 +242,11 @@ export default function NewRoundScreen() {
 
       <PrimaryButton
         label={
-          selected.length < 2
-            ? 'Pick at least two players'
+          selected.length === 0
+            ? 'Pick a player'
             : !course
               ? 'Pick a course'
-              : `${cardMode ? 'Enter the card' : 'Start'} · ${selected.length} players at ${course.name}`
+              : `${cardMode ? 'Enter the card' : 'Start'} · ${selected.length} player${selected.length === 1 ? '' : 's'} at ${course.name}`
         }
         disabled={!canStart}
         onPress={start}

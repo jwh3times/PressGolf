@@ -8,7 +8,10 @@ It supports Nassau with presses, skins, junk, Stableford, four-ball, Wolf,
 Vegas, match play, and stroke play. Pops come from each player's Handicap Index
 and tee, in full or off the low man, or are typed in by hand. Outings can split
 a larger field into playing groups while settling field-wide skins or scats
-alongside each group's games. On the course, a tap gives the yardage to the
+alongside each group's games. One player can also play a
+[solo round](docs/architecture.md#solo-rounds): no games or money, just the
+card and its score to par, posted to the season ledger like any other round.
+On the course, a tap gives the yardage to the
 green, from greens found on OpenStreetMap, placed on a satellite map, or marked
 standing on them. Courses imported from OpenStreetMap also get a drawn map of
 each hole, with the yards to the green, to a target, and to and over every
