@@ -351,8 +351,11 @@ start and point the runner at it:
 
 ```bash
 SUPABASE_API_PORT=<api> SUPABASE_DB_PORT=<db> SUPABASE_DB_SHADOW_PORT=<shadow> SUPABASE_STUDIO_PORT=<studio> SUPABASE_LOCAL_SMTP_PORT=<mailpit> SUPABASE_ANALYTICS_PORT=<analytics> SUPABASE_DB_POOLER_PORT=<pooler> npx supabase start -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
-SUPABASE_TEST_URL=http://127.0.0.1:<api> SUPABASE_TEST_ANON_KEY=<ANON_KEY from that start> SUPABASE_TEST_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from that start> npm run test:integration
+SUPABASE_TEST_URL=http://127.0.0.1:<api> SUPABASE_TEST_ANON_KEY=<ANON_KEY from status> SUPABASE_TEST_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from status> npm run test:integration
 ```
+
+Copy both keys from `npx supabase status -o env`. Run it with the same port
+variables as the start.
 
 ### Edge Functions
 
@@ -865,11 +868,13 @@ permission rule. Codex has no counterpart hook.
 
 **`supabase` needs the local stack, with Studio.** It shows as failed until
 `npx supabase start` is up. Reconnect it from `/mcp` in Claude Code, or start a
-new Codex session. It points at the `MCP_URL` that `supabase start` prints,
-the API gateway's `/mcp` route. The gateway hands it to Studio, so a start
-that excludes `studio` (as the integration-test command above does) leaves it
-unreachable: the route answers `503`. On Supabase CLI 3.4.0 the route answers
-an MCP `initialize` and lists the server's tools (checked 2026-11-28); on 3.0.0
+new Codex session. It points at the stack's `MCP_URL` in
+`npx supabase status -o env`: the API gateway's `/mcp` route. Don't rely on
+what `start` itself prints, which varies with who runs it: in the CLI 3.5.0
+source (read 2026-12-08), a coding agent gets JSON, not the table. The gateway
+hands the route to Studio, so a start that excludes `studio` (as the
+integration-test command above does) leaves it unreachable: the route answers
+`503`. On Supabase CLI 3.4.0 the route answers an MCP `initialize` and lists the server's tools (checked 2026-11-28); on 3.0.0
 it returned `400 Bad Request`, and both files pointed at Studio's own endpoint,
 `/api/mcp` on the Studio port (now `http://127.0.0.1:54353/api/mcp`), which
 serves the same server.
