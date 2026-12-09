@@ -78,6 +78,15 @@ explicit `owner_id`, then apply it.
   integration tests then fail against code that is no longer there. Restart this project's runtime
   container alone, `docker restart supabase_edge_runtime_PressGolf`, before blaming the change;
   never another project's containers.
+- **To make an auth email fail locally** (#476), turn confirmations on and send through the mail
+  catcher. In `supabase/config.toml`, temporarily set `enable_confirmations = true` under
+  `[auth.email]`, and add an `[auth.email.smtp]` block (`enabled = true`, `host =
+  "supabase_inbucket_PressGolf"`, `port = 1025`, with placeholder `user`, `pass`, `admin_email` and
+  `sender_name`). `[auth.rate_limit] email_sent` applies only once that block is on, so a few
+  sign-ups reach the hourly cap. Restart the stack (`npx supabase stop`, then `npx supabase start`;
+  both keep the data) to load the change, and `docker stop supabase_inbucket_PressGolf` to make the
+  provider refuse. Revert both edits, start that container again and restart the stack before
+  running the integration tests, which sign up and sign straight in with confirmations off.
 
 ## Linting workflows and scripts
 
