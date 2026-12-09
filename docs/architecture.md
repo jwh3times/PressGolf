@@ -952,6 +952,18 @@ That returns a `PasswordResetResult` (`src/auth/validate.ts`): `sent`,
 which happens only for an address with an account) reads exactly like it, so
 the screen never says whether an account exists.
 
+**Signing up.** When the server can't send a sign-up's confirmation email,
+because the project has sent all it can this hour (429
+`over_email_send_rate_limit`) or the mail provider refused the send (500 "Error
+sending confirmation email"), Supabase Auth rolls the sign-up back and keeps no
+unconfirmed account (#476). `authErrorMessage` (`src/auth/validate.ts`) then
+says the confirmation email wasn't sent, that nothing has changed, and to try
+again later. The retry is **Create account** again, which stays on screen. A
+refused send still counts toward the hourly cap. **Send the confirmation email
+again** (`resendConfirmation` in `src/sync/supabase.ts`) is for an account that
+does exist, whose email went astray or whose link expired: it appears after a
+sign-up that wants confirming, or a sign-in refused for an unconfirmed email.
+
 **The pages** are `site/link-pages.ts`, served by the site's Worker. They are
 server-rendered forms that run no script. Opening a link only shows the form,
 with the token in a hidden field; the token is spent when the form is sent, so a
