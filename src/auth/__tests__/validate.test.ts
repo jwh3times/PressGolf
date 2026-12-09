@@ -76,10 +76,19 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage('Signups not allowed for this instance')).toMatch(/not accepting/);
   });
 
-  it('explains the two-an-hour mail cap rather than blaming the person', () => {
+  // #476: the server queues nothing, and keeps no account when the email isn't sent.
+  it('says the hourly mail cap stopped the email, without promising it will send', () => {
     const message = authErrorMessage('email rate limit exceeded');
-    expect(message).toMatch(/limit for confirmation emails/);
+    expect(message).toBe(
+      'The server could not send the confirmation email: it has sent all it can this hour. Nothing has changed. Try again later.',
+    );
     expect(authErrorMessage('over_email_send_rate_limit')).toBe(message);
+  });
+
+  it('says plainly when the mail provider refuses the confirmation email', () => {
+    expect(authErrorMessage('Error sending confirmation email')).toBe(
+      'The server could not send the confirmation email. Nothing has changed. Try again later.',
+    );
   });
 
   it('recognises the sixty-second gap between sends', () => {

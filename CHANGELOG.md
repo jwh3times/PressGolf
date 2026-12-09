@@ -83,6 +83,15 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   85% of the scores filled. Every wrong score is listed with its row and hole. Nothing in the app
   changes.
 
+### Fixed
+
+- Creating an account when the server can't send the confirmation email now says so plainly
+  (#476). When the server had sent all the emails it may that hour, the message said yours would
+  "send shortly", though nothing waits to be sent; when the mail service refused it, the server's
+  own "Error sending confirmation email" showed. Both now say the email wasn't sent, that nothing
+  has changed, and to try again later: no account is kept, so **Create account** again is the way
+  to retry. Sending the confirmation email again says the same when it's refused.
+
 ## [1.6.0] - 2026-11-28
 
 ### Changed

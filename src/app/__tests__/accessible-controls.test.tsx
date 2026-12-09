@@ -584,6 +584,29 @@ describe('sign-in interactions', () => {
       ),
     ).toBeOnTheScreen();
   });
+
+  // #476: the server refuses the confirmation email when the project's hourly cap is hit
+  // (429) or the mail provider refuses it (500). Nothing is queued, and no account is kept.
+  it.each([
+    ['the hourly cap', 'Email rate limit exceeded'],
+    ['the mail provider', 'Error sending confirmation email'],
+  ])('says plainly when %s stops the confirmation email', async (_cause, raw) => {
+    const signUp = jest.fn().mockRejectedValue(new Error(raw));
+    mockUseAuth.mockReturnValue({ ...mockUseAuth(), signUp });
+    const user = userEvent.setup();
+    await render(<SignInScreen />);
+    await user.press(screen.getByRole('button', { name: 'No account yet? Create one' }));
+    const fields = credentials();
+    await user.type(fields.email, 'new@example.com');
+    await user.type(fields.password, 'password1');
+    await user.press(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(signUp).toHaveBeenCalled());
+    expect(screen.queryByText(raw)).toBeNull();
+    expect(screen.queryByText(/send shortly/)).toBeNull();
+    expect(screen.getByText(/could not send the confirmation email/)).toBeOnTheScreen();
+    // The account wasn't kept, so the way to retry is Create account again.
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeOnTheScreen();
+  });
 });
 
 describe('trying the demo', () => {

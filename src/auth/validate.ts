@@ -120,11 +120,14 @@ export function authErrorMessage(raw: string): string {
   if (lower.includes('password should be at least')) {
     return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
-  // The built-in mail service sends two messages an hour for the whole project,
-  // so this is not an edge case when a group signs up together — say what is
-  // actually happening rather than blaming the person tapping the button.
+  // The project's hourly cap on auth emails (#268), or the mail provider refusing
+  // the send (#476). Either way the server queues nothing, and a sign-up keeps no
+  // account, so say the email wasn't sent rather than that it will be.
   if (lower.includes('email rate limit exceeded') || lower.includes('over_email_send_rate_limit')) {
-    return 'The server has hit its limit for confirmation emails this hour. Yours will send shortly — try again in a little while.';
+    return 'The server could not send the confirmation email: it has sent all it can this hour. Nothing has changed. Try again later.';
+  }
+  if (lower.includes('error sending confirmation email')) {
+    return 'The server could not send the confirmation email. Nothing has changed. Try again later.';
   }
   if (lower.includes('for security purposes') || lower.includes('after 60 seconds')) {
     return 'Just a moment — another email was sent seconds ago.';

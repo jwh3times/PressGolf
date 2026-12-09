@@ -92,9 +92,9 @@ export async function signUpWithPassword(email: string, password: string): Promi
 /**
  * Sends the confirmation email again.
  *
- * Worth having because the built-in mail service is capped at two messages an
- * hour for the whole project, so a group signing up together will have people
- * whose email simply has not been sent yet.
+ * For an account whose email went astray or whose link expired. A sign-up whose
+ * email the server couldn't send keeps no account (#476), so that case is
+ * retried by creating the account again, not here.
  */
 export async function resendConfirmation(email: string): Promise<void> {
   const supabase = getSupabase();
