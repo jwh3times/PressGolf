@@ -95,7 +95,11 @@ and what has gone wrong.
 
 - `check: Apply migrations to Supabase`, on the merge commit: CI's `migrate` job, which runs on a
   push to `main` once the jobs it needs pass, pushes pending migrations and deploys the Edge
-  Functions ([Testing and CI](../testing-and-ci.md#pull-request-ci)).
+  Functions ([Testing and CI](../testing-and-ci.md#pull-request-ci)). The check appears only once
+  `main`'s other CI jobs pass, about ten minutes after the merge, and `land.mjs runs --wait` treats
+  an absent check as pending for its first two minutes only, then answers `waiting`. `waiting` is
+  not a result: find the merge's CI run (`gh run list --commit <merge sha>`) and poll it until it
+  completes, then read the job (seen on #481, 2026-12-09).
 - On a merge that changes `site/`, the `Workers Builds: pressgolf-site` check on the merge commit
   (`land.mjs runs --check "Workers Builds: pressgolf-site"`): Cloudflare's Workers Builds deploys
   the support site, and reports that check, only when a push to `main` touches its build watch path,
