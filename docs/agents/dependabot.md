@@ -6,7 +6,7 @@ and in the scheduled review. These facts apply to this repository only.
 ## Stack
 
 An Expo SDK 58 React Native app (`expo` 58.1, `"main": "expo-router/entry"`, react-native
-0.88.1, react 19.3.0, react-native-reanimated 4.7.1 with react-native-worklets 0.13.0, and
+0.88.2, react 19.3.0, react-native-reanimated 4.7.1 with react-native-worklets 0.13.0, and
 react-native-web for the web export), installed with npm from the root `package-lock.json`.
 AsyncStorage is the authoritative local store, and `src/sync/` syncs it to Supabase snapshot tables
 under row-level security through @supabase/supabase-js (`docs/architecture.md`). `src/domain/` is
