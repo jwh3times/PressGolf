@@ -42,7 +42,10 @@ From the settings, work out before collecting:
 - **Board meanings:** from `Board fields` and `Extra labels`, which values mean in progress, which
   mean parked or deferred, which mean waiting on something outside the code, which mean waiting on
   the owner, and which mean a spec or research must come first. A repository's own word for a state
-  counts (`Deferred`, `Deferred trigger`, `P3 - parked`, `deferred`, `blocked-by-human`).
+  counts (a `Deferred` or `Parked` status, a `Deferred trigger` track, a `deferred` or
+  `blocked-by-human` label). A priority or rank field, including any field named in
+  `Priority order`, only orders work: one of its values parks or defers an issue only where
+  `Board fields` says so.
 
 ## 1. Collect
 
@@ -164,7 +167,8 @@ it in the report's hygiene line. It is often the best pick, and only a tracker e
 it and the queue.
 
 **The gate needs the body.** Labels alone cannot show it: a `ready-for-agent` label on a free-form
-body is a raw issue, and `/triage` posts its brief as a comment. Check only the items the report
+body is a raw issue, a Filing drift record (which **The gate** defines by its label and headings)
+is ready as filed, and `/triage` posts its brief as a comment. Check only the items the report
 will list, as ranking reaches them: `gh issue view <n> -R <tracker> --json body,comments`. One that
 fails moves to **Needs shaping**, routed to `/triage`.
 

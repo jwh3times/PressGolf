@@ -10,7 +10,7 @@
 //   node .agents/skills/test-prover/mutate.mjs revert   --root <scratch> --base <ref> --file <path> ... --command "<test command>" [run options]
 //   node .agents/skills/test-prover/mutate.mjs teardown --root <scratch>
 //
-//   run options: [--cwd <dir inside the scratch>] [--timeout <seconds>] [--zero-match <text> ...] [--count <regex> ...]
+//   run options: [--cwd <dir inside the scratch, or . for its top>] [--timeout <seconds>] [--zero-match <text> ...] [--count <regex> ...]
 //
 // `setup` adds a detached worktree at the checkout's HEAD under the system's temporary folder, copies
 // the checkout's uncommitted work into it byte for byte (changed, added and untracked files; deleted
@@ -20,7 +20,10 @@
 // `run`, `edit`, `revert` and `teardown` act only on a worktree `setup` made: one whose parent folder
 // is named `test-prover-*` and holds the manifest `setup` wrote for it. A path through a linked
 // folder is refused, so nothing this script writes reaches the checkout's own dependencies; a test
-// runner may still write its caches there (`node_modules/.vite`).
+// runner may still write its caches there (`node_modules/.vite`). A package manager that installs
+// from the worktree rewrites the checkout's package links to point into it: each run tells pnpm not
+// to reinstall before it runs, and `run`, `edit`, `revert` and `teardown` report such links as
+// `checkoutChanged`, which makes a run an `error`.
 //
 // `run` runs the command. `edit` applies one exact search-and-replace to one file first: the search
 // must occur exactly once, or `--occurrence <n>` picks one, and in a CRLF file an LF search and
@@ -29,19 +32,22 @@
 // `--file` back as it was at `--base` (deleting one the base did not have) for the run. Each prints
 // `outcome`: `red` (the tests ran and failed), `green` (they passed), `zero-match` (it ran no tests),
 // `timeout`, or `error` (the command never ran or never finished on its own: it could not start, the
-// shell did not find it, or a signal ended it), with the exit code, the test count it read, the shell
-// and the output's last lines. After the run every touched file is put back as it was and read back;
-// a file that does not match is an error. An interrupt (SIGINT, SIGTERM) kills the command's process
-// tree and puts the files back before exiting.
+// shell did not find it, or a signal ended it; or it failed and printed no test count, so its
+// runner may never have started; or `checkoutChanged` is not empty, as above),
+// with the exit code, the test count it read, the shell and the output's last lines. After the run
+// every touched file is put back as it was and read back; a file that does not match is an error. An
+// interrupt (SIGINT, SIGTERM) kills the command's process tree and puts the files back before
+// exiting.
 //
 // The command runs in bash, so one command line works on every machine: Git Bash on Windows (found
 // from git's own install, never WSL's bash), bash elsewhere, sh where there is none. It runs from the
 // worktree, or `--cwd` inside it, with CI=true, colour off and MSYS_NO_PATHCONV=1, and is killed with
 // its whole process tree at the timeout (default 300 seconds). Zero-match signatures and test counts
 // of the common runners are built in: node's test runner, Vitest, Jest, Playwright, dotnet test,
-// pytest, and go test with `-v` (without it, go prints no per-test lines to count). A signature
-// counts only at the start of a line (after any leading marks, `Error:` or `testing: warning:`), or
-// at its end for a bracketed one (`[no test files]`), so one quoted in a failure message does not.
+// pytest, go test with `-v` (without it, go prints no per-test lines to count), cargo test, deno
+// test and Python's unittest. A signature counts only at the start of a line (after any leading
+// marks, `Error:` or `testing: warning:`), or at its end for a bracketed one (`[no test files]`), so
+// one quoted in a failure message does not.
 // `--zero-match` adds a signature, matched the same way in any case, and `--count` a regex whose
 // first group is the number of tests run (write it without backslashes, `tests ([0-9]+)`, since
 // shells mangle them). Every command prints one JSON object, and exits 1 with `{ "error": ... }` on
@@ -58,7 +64,9 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmdirSync,
   rmSync,
@@ -421,13 +429,14 @@ export function detect(output, { zeroMatch = [], count = [] } = {}) {
 }
 
 // A run that never ran its command, or never finished on its own, proves nothing either way: it is
-// an `error`, never a red. A failing run that counted tests is red whatever else its output says.
+// an `error`, never a red. So is a failing run that printed no test count, since its runner may
+// never have started (#203). A failing run that counted tests is red whatever else its output says.
 export function classify({ exitCode, timedOut, zeroMatch, testCount }) {
   if (timedOut) return "timeout";
   if (exitCode === null || exitCode === undefined || NOT_FOUND_EXIT_CODES.has(exitCode)) return "error";
   if (exitCode !== 0 && testCount > 0) return "red";
   if (zeroMatch || testCount === 0) return "zero-match";
-  return exitCode === 0 ? "green" : "red";
+  return exitCode === 0 ? "green" : "error";
 }
 
 function tail(text) {
@@ -499,6 +508,11 @@ export function runShell(command, { cwd, timeoutMs }) {
   return new Promise((resolve) => {
     const started = Date.now();
     const env = { ...process.env, CI: "true", FORCE_COLOR: "0", NO_COLOR: "1", MSYS_NO_PATHCONV: "1" };
+    // pnpm 12's `exec` reinstalls a node_modules it judges stale before running (its
+    // verify-deps-before-run check), and in a worktree every node_modules is: through a linked
+    // folder that rewrites the checkout's own package links to point into the worktree (#166).
+    // The npm_config_ form does not reach pnpm 12.
+    env.pnpm_config_verify_deps_before_run = "false";
     // Set when this script itself runs under `node --test`; a child that inherits it reports to that
     // runner in its binary protocol instead of printing its results.
     delete env.NODE_TEST_CONTEXT;
@@ -611,7 +625,40 @@ export function scratchTop(root) {
   if (!sameDir(realPath(top.trim()), realPath(root))) {
     throw new MutateError(`--root names the top of the scratch worktree, ${slash(top.trim())}`);
   }
-  return { root: realPath(root), links: manifest.links };
+  return { root: realPath(root), links: manifest.links, parent: manifest.parent, repo: manifest.repo };
+}
+
+function within(dir, absolute) {
+  const relative = path.relative(dir, absolute);
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+// The package links in the checkout's linked folders that now point into the scratch folder: a
+// package manager run in the worktree reinstalled through the link (#166). Each folder's entries
+// are read, and a scope's (`@scope/name`) one level down, as a package manager lays them out.
+// A relative target is resolved from the checkout's own folder, where the link lives.
+export function changedLinks({ links, parent, repo }) {
+  const changed = [];
+  const scratchDirs = [parent, realIfExists(parent)];
+  for (const link of links) {
+    const home = realIfExists(path.join(repo, link));
+    if (!existsSync(home)) continue;
+    const entries = [];
+    for (const entry of readdirSync(home, { withFileTypes: true })) {
+      if (entry.name.startsWith("@") && entry.isDirectory()) {
+        for (const scoped of readdirSync(path.join(home, entry.name))) entries.push(`${entry.name}/${scoped}`);
+      } else entries.push(entry.name);
+    }
+    for (const name of entries) {
+      const at = path.join(home, name);
+      if (!lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+      const target = path.resolve(path.dirname(at), readlinkSync(at));
+      if (scratchDirs.some((dir) => within(dir, target) || within(dir, realIfExists(target)))) {
+        changed.push(`${link}/${name}`);
+      }
+    }
+  }
+  return changed.sort();
 }
 
 // The nearest existing folder at or above `absolute`, resolved through links.
@@ -622,10 +669,12 @@ function realParent(absolute) {
 }
 
 // The path inside the worktree, refusing one that leaves it, reaches into .git, or passes through a
-// folder `setup` linked from the checkout (which would write the checkout's own copy).
-function inside(root, file, { links = [], real = true } = {}) {
+// folder `setup` linked from the checkout (which would write the checkout's own copy). The worktree's
+// top is refused as a file, and accepted as a folder (`top`), where a root-level suite runs.
+function inside(root, file, { links = [], real = true, top = false } = {}) {
   const absolute = path.resolve(root, file);
   const relative = path.relative(root, absolute);
+  if (!relative && top) return { absolute: root, relative: "" };
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
     throw new MutateError(`${file} is not inside the worktree`);
   }
@@ -704,6 +753,8 @@ function teardown(options) {
     throw new MutateError(`${options.root} is not a scratch worktree setup made; teardown removes only those`);
   }
   const { parent } = manifest;
+  // Read before the unlinking, which leaves any such link dangling in the checkout.
+  const checkoutChanged = changedLinks(manifest);
   // Unlink each linked folder before anything deletes the tree, so the checkout's copy survives.
   for (const link of manifest.links) {
     const at = path.join(root, link);
@@ -720,7 +771,7 @@ function teardown(options) {
     git(manifest.repo, ["worktree", "prune"]);
   }
   rmSync(parent, { recursive: true, force: true });
-  return { root: slash(root), removed: !existsSync(root) };
+  return { root: slash(root), removed: !existsSync(root), checkoutChanged };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -798,9 +849,11 @@ async function withChanges(changes, run) {
 }
 
 async function runAndRead(scratch, options) {
-  const cwd = options.cwd ? inside(scratch.root, options.cwd, { links: scratch.links }).absolute : scratch.root;
+  const cwd = options.cwd ? inside(scratch.root, options.cwd, { links: scratch.links, top: true }).absolute : scratch.root;
   const ran = await runShell(options.run, { cwd, timeoutMs: options.timeoutMs });
   const seen = detect(ran.output, { zeroMatch: options.zeroMatch, count: options.count });
+  // A run that rewrote the checkout's dependencies proves nothing, and has broken the checkout.
+  const checkoutChanged = changedLinks(scratch);
   return {
     command: options.run,
     shell: findShell().name,
@@ -809,7 +862,8 @@ async function runAndRead(scratch, options) {
     timedOut: ran.timedOut,
     durationMs: ran.durationMs,
     ...seen,
-    outcome: classify({ exitCode: ran.exitCode, timedOut: ran.timedOut, ...seen }),
+    outcome: checkoutChanged.length ? "error" : classify({ exitCode: ran.exitCode, timedOut: ran.timedOut, ...seen }),
+    checkoutChanged,
     tail: tail(ran.output),
   };
 }
