@@ -1588,6 +1588,31 @@ describe('management screen state matrices', () => {
     alert.mockRestore();
   });
 
+  it('says plainly that the account was deleted on another phone, and points to signing out (#486)', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    mockUseStore.mockReturnValue({
+      ...roundStore,
+      demoMode: false,
+      // A message never comes with this state; one here shows it would stay unshown.
+      sync: { status: 'account-deleted', at: 1, message: 'groups: violates foreign key constraint' },
+    } as AppStore);
+    await render(<SettingsScreen />);
+
+    expect(screen.getByText('Account deleted')).toBeOnTheScreen();
+    expect(screen.getByText(/This account was deleted on another phone/)).toBeOnTheScreen();
+    expect(screen.getByText(/Nothing on this phone will be backed up/)).toBeOnTheScreen();
+    expect(screen.getByText(/stays on this phone/)).toBeOnTheScreen();
+    expect(screen.getByText(/Sign out below/)).toBeOnTheScreen();
+    expect(screen.getByText(/erase it/)).toBeOnTheScreen();
+    expect(screen.queryByText(/will go up when it can/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/foreign key|Could not reach the server/)).not.toBeOnTheScreen();
+
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign out' }));
+    alert.mock.calls.at(-1)?.[2]?.[1]?.onPress?.();
+    expect(mockUseAuth().signOut).toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
   it('covers live settings, demo settings, group switching, sync errors, and auth variants', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
     const user = userEvent.setup();

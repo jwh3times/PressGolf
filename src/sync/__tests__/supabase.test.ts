@@ -175,6 +175,31 @@ describe('asking for a password reset', () => {
   });
 });
 
+describe('whether the account is gone (#486)', () => {
+  async function asking(getUser: jest.Mock) {
+    mockCreateClient.mockReturnValue(client({ auth: { getUser } }) as never);
+    return (await load()).accountGone();
+  }
+
+  it("is true only on the auth server's answer for a missing user", async () => {
+    await expect(asking(jest.fn().mockResolvedValue({ data: { user: null }, error: { code: 'user_not_found', status: 403 } }))).resolves.toBe(true);
+  });
+
+  it.each([
+    ['the account is there', { data: { user: { id: 'u1' } }, error: null }],
+    ['no signal', { data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0 } }],
+    ['nobody is signed in', { data: { user: null }, error: { name: 'AuthSessionMissingError', status: 400 } }],
+    ['the token is refused', { data: { user: null }, error: { code: 'bad_jwt', status: 403 } }],
+  ])('is false when %s', async (_name, answer) => {
+    await expect(asking(jest.fn().mockResolvedValue(answer))).resolves.toBe(false);
+  });
+
+  it('is false when asking throws, or with no server configured', async () => {
+    await expect(asking(jest.fn().mockRejectedValue(new TypeError('Network request failed')))).resolves.toBe(false);
+    await expect((await load(false)).accountGone()).resolves.toBe(false);
+  });
+});
+
 describe('deleting the account', () => {
   const answer = (outcome: unknown) => ({
     data: null,

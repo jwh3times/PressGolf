@@ -168,9 +168,12 @@ As of October 2026:
   A guest's own rounds and outings on the organiser's group move to a copy of their
   own and keep syncing, on the same course, which stays in the course library, for
   anyone else in those outings too, though a third phone's unsent edits on that
-  card are lost. Deletion
+  card are lost. Another phone still signed in to the deleted account says so in
+  Settings and sends nothing more until it's signed out, keeping what it holds
+  ([#486](https://github.com/jwh3times/PressGolf/issues/486)). Deletion
   has been checked in Jest, against a local stack and on the web build, not on a
-  phone ([#215](https://github.com/jwh3times/PressGolf/issues/215)). A guest's
+  phone, and that other phone's case in Jest and against a local stack only
+  ([#215](https://github.com/jwh3times/PressGolf/issues/215)). A guest's
   phone on an older build doesn't know to keep that copy to itself, and can be left
   with a sync error. So can a fresh install of a guest with a round of their own on
   a group someone else owns, after an organiser leaves an outing on that group,

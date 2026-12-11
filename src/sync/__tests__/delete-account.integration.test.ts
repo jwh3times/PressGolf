@@ -4,8 +4,10 @@ import type { Mark, Outing, Round } from '../../domain/types';
 import { mergeShared } from '../merge-shared';
 import { applyMoveNotices, followMoveNotices, keepingPhoneOnly } from '../move-notices';
 import { pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
-import { TABLES, coursesUsed, fromRows, toRows, type Documents, type Snapshot } from '../rows';
+import { TABLES, coursesUsed, emptySnapshot, fromRows, toRows, type Documents, type Snapshot } from '../rows';
+import { syncFailure } from '../useDataSync';
 import {
+  accountGone,
   currentUserId,
   deleteAccount,
   getSupabase,
@@ -1462,6 +1464,39 @@ describe('a phone still signed in to a deleted account', () => {
 
     expect(await rowsHeldBy(ann)).toBe(0);
     await expect(deleteAccount(PASSWORD)).resolves.toBeUndefined();
+  });
+
+  it('says the account was deleted, from its refused push, and leaves what the phone holds alone (#486)', async () => {
+    const ann = await signUp('ann');
+    const season = demoDocuments(`${RUN}told`);
+    const local = toRows(season);
+    const pushed = await pushChanges(local, emptySnapshot(), emptySnapshot());
+    await deleteFromAnotherPhone(ann);
+
+    const edited = { ...local, groups: local.groups.map((g) => ({ ...g, name: `${g.name} renamed` })) };
+    const refused = await pushChanges(edited, pushed, emptySnapshot()).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(refused).toBeInstanceOf(Error);
+    expect(await accountGone()).toBe(true);
+    await expect(syncFailure(refused)).resolves.toMatchObject({ status: 'account-deleted', message: null });
+    // Asking doesn't sign the phone out or drop its saved session: what it holds stays
+    // behind that sign-in until the golfer signs out (the hook's Jest tests show sync
+    // hands the store nothing in this state).
+    expect(await currentUserId()).toBe(ann.id);
+    expect((await AsyncStorage.getAllKeys()).some((k) => k.endsWith('-auth-token'))).toBe(true);
+    expect(await rowsHeldBy(ann)).toBe(0);
+  });
+
+  it('keeps the plain error for a refusal on an account that is still there (#486)', async () => {
+    await signUp('ann');
+    const { error } = await getSupabase()!.from('rounds').insert({ id: `${RUN}orphan-r`, group_id: `${RUN}no-such-group` });
+
+    expect(error).not.toBeNull();
+    expect(await accountGone()).toBe(false);
+    await expect(syncFailure(new Error(error!.message))).resolves.toMatchObject({ status: 'error', message: error!.message });
   });
 
   it.each<[string, Record<string, unknown>]>([

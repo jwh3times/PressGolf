@@ -7,18 +7,34 @@ import { ModalHeader, Screen } from '../components/Screen';
 import { SiteLinks } from '../components/SiteLinks';
 import { Body, Card, ChevronRow, Eyebrow, Mono, Switch } from '../components/primitives';
 import { useStore } from '../store/AppStore';
+import type { SyncState } from '../sync/useDataSync';
 import { alpha } from '../theme/color';
 import { makeStyles, useTheme, useThemeSetting } from '../theme/theme';
 import { THEME_ACCENTS, THEME_BASES } from '../theme/themes';
 import { fonts, MIN_TAP_TARGET, radius } from '../theme/tokens';
 
-const SYNC_LABEL: Record<string, string> = {
+const SYNC_LABEL: Record<SyncState['status'], string> = {
   off: 'Not backing up',
   syncing: 'Backing up\u2026',
   synced: 'Backed up',
   pending: 'Changes not sent yet',
   error: 'Could not back up',
+  'account-deleted': 'Account deleted',
 };
+
+/** What the sync card says under its label. */
+function syncNote(sync: SyncState, demoMode: boolean): string {
+  if (sync.status === 'account-deleted') {
+    // The phone's token still works for up to an hour, so it's still signed in (#486).
+    return 'This account was deleted on another phone. Nothing on this phone will be backed up, and what\u2019s here stays on this phone. Sign out below, and the sign-in screen can then erase it.';
+  }
+  if (sync.status === 'error') {
+    return `${sync.message ?? 'Could not reach the server.'} Your rounds are safe on this phone and will go up when it can.`;
+  }
+  return demoMode
+    ? 'Demo data is never sent anywhere. Switch to your own data to back it up.'
+    : 'Scores save on this phone first. The server is a copy, so nothing waits on signal.';
+}
 
 export default function SettingsScreen() {
   const styles = useStyles();
@@ -261,11 +277,7 @@ export default function SettingsScreen() {
           <Card style={{ padding: 16, gap: 8 }}>
             <Text style={styles.name}>{SYNC_LABEL[store.sync.status]}</Text>
             <Mono size={10.5} style={{ color: ink.quiet, lineHeight: 16 }}>
-              {store.sync.status === 'error'
-                ? `${store.sync.message ?? 'Could not reach the server.'} Your rounds are safe on this phone and will go up when it can.`
-                : store.demoMode
-                  ? 'Demo data is never sent anywhere. Switch to your own data to back it up.'
-                  : 'Scores save on this phone first. The server is a copy, so nothing waits on signal.'}
+              {syncNote(store.sync, store.demoMode)}
             </Mono>
           </Card>
 
