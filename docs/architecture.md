@@ -1045,8 +1045,9 @@ two jobs:
   so that phone reports a sync error and keeps its data. It's signed out when its
   token runs out and the refresh is refused: `auth-js` keeps a session while its
   access token still works. The data then stays on the phone behind the sign-in
-  screen, where Settings can't be reached. A phone that lost the reply can also
-  finish by trying again.
+  screen, which offers to erase it: see
+  [Erasing a signed-out phone](#erasing-a-signed-out-phone). A phone that lost the
+  reply can also finish by trying again.
 - **The clean-up can't be skipped.** Supabase refuses to delete an auth user who
   still has rows, from the dashboard too. If a second phone writes between the
   clean-up and `deleteUser`, `deleteUser` fails and the next call clears that row.
@@ -1159,6 +1160,28 @@ it's like any other phone on a deleted account.
 
 A maintainer handles an emailed request with the same clean-up function; see
 [Deleting an account by hand](development.md#deleting-an-account-by-hand).
+
+### Erasing a signed-out phone
+
+A signed-out phone keeps the live dataset, whether it signed out itself (Settings
+says so), a [password reset](#password-reset-and-email-confirmation) signed it
+out, or its account was deleted on another phone; the app can't tell these apart.
+The sign-in screen shows **Erase this phone's data**
+(`src/components/EraseThisPhone.tsx`, #485) only while that dataset holds
+something: a group, course, round, outing, club, usual score or mark. A phone
+with nothing stored, a blob saved empty, or only the demo's dataset shows nothing.
+It asks on the screen, not in an Alert, which the web build can't show, and says
+that every group, course and round goes, including rounds that never reached the
+server, and that it can't be undone. Confirming erases what Settings' "Erase my
+data" erases, the live dataset, and leaves the demo dataset, the demo/live
+preference, the theme and the remembered sign-in email alone. The control then
+goes, and the next sign-in starts with no data of its own, pulling only what the
+server holds for that account.
+
+The sign-in screen renders before the store exists, so it asks
+`datasetHoldsData(false)` and calls `clearDataset(false)` in
+`src/store/persistence.ts`, the functions the store uses, and never names a
+storage key itself.
 
 ## Reading a scorecard
 

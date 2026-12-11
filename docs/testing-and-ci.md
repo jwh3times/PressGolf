@@ -261,12 +261,18 @@ presses its button, which is how that test sees the no-signal message. A bare
 `npx expo export --platform web` names no server, so it has no Account section
 and doesn't match the baselines.
 
-`tests/web/demo.spec.ts` (#275) is the one signed-out journey. It seeds
-nothing, so the web build opens on the sign-in screen (`sign-in`); it taps
+`tests/web/demo.spec.ts` (#275) is a signed-out phone with nothing stored. It
+seeds nothing, so the web build opens on the sign-in screen (`sign-in`); it taps
 **Try the demo**, lands on the demo data, and checks Settings' "Trying the
 demo" card with **Sign in** and no Sign out (`settings-demo`). It also checks
 that a reload stays in the demo and that **Sign in** returns to the sign-in
 screen.
+
+`tests/web/erase.spec.ts` (#485) is a signed-out phone that still holds live
+data: it puts a bag in the live dataset's storage before the app opens, so the
+sign-in screen shows **Erase this phone's data** (`sign-in-erase`) and, once
+tapped, its confirmation (`sign-in-erase-confirm`). It checks that Cancel keeps
+the data, that Erase removes the control, and that a reload still shows none.
 
 `tests/web/themes.spec.ts` does the same for the themes other than the
 default: Home, Score (hole by hole) and Settle in dark high contrast, light,

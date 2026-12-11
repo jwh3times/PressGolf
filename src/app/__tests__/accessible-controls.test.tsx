@@ -86,6 +86,11 @@ jest.mock('../../auth/AuthProvider', () => ({
   useAuth: jest.fn(),
 }));
 
+// The sign-in screen looks in storage for this phone's data (#485); here there is none.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.mock('expo-location', () => ({
   Accuracy: { High: 4, Highest: 5 },
   requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true })),

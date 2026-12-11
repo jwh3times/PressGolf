@@ -4,6 +4,7 @@ import { buildDemoDataset } from '../../demo/seed';
 import {
   EMPTY_DATA,
   clearDataset,
+  datasetHoldsData,
   loadDataset,
   loadScanNoticeSeen,
   loadSettings,
@@ -369,6 +370,43 @@ describe('dataset persistence', () => {
 
     await clearDataset(false);
     expect(storage.removeItem).toHaveBeenCalledWith('press:live:data');
+  });
+});
+
+describe('whether a dataset holds data of its own (#485)', () => {
+  const demo = buildDemoDataset(123);
+  const mark = {
+    id: 'm1',
+    roundId: demo.rounds[0].id,
+    hole: 1,
+    position: { lat: 32.9, lng: -117.25 },
+    accuracy: null,
+    at: 1,
+    kind: 'full',
+    clubId: null,
+  };
+  it.each([
+    ['a group', { groups: demo.groups.slice(0, 1) }],
+    ['a course', { courses: demo.courses.slice(0, 1) }],
+    ['a round', { rounds: demo.rounds.slice(0, 1) }],
+    ['an outing', { outings: demo.outings.slice(0, 1) }],
+    ['a bag', { clubs: [{ id: 'c1', name: 'Driver', carry: 235 }] }],
+    ['a usual score', { usualScore: '80s' }],
+    ['a mark', { marks: [mark] }],
+  ])('counts %s alone', async (_what, data) => {
+    expect(Object.values(data)[0]).not.toEqual([]);
+    storage.getItem.mockResolvedValueOnce(JSON.stringify({ version: STORAGE_VERSION, ...data }));
+    await expect(datasetHoldsData(false)).resolves.toBe(true);
+    expect(storage.getItem).toHaveBeenCalledWith('press:live:data');
+  });
+
+  it.each([
+    ['nothing stored', null],
+    ['a blob saved empty', JSON.stringify({ version: STORAGE_VERSION, ...EMPTY_DATA })],
+    ['an unreadable blob', '{not json'],
+  ])('counts %s as nothing', async (_what, raw) => {
+    storage.getItem.mockResolvedValueOnce(raw);
+    await expect(datasetHoldsData(false)).resolves.toBe(false);
   });
 });
 

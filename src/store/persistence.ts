@@ -289,7 +289,28 @@ export async function saveScanNoticeSeen(): Promise<void> {
   await AsyncStorage.setItem(SCAN_NOTICE_KEY, 'seen');
 }
 
-/** Wipes one dataset. Used by "reset demo data" and "erase everything". */
+/**
+ * Whether a dataset holds anything of the golfer's own: a group, course, round,
+ * outing, club, usual score or mark. A blob saved empty holds nothing. The rest
+ * of a blob hangs off these: a hidden course is still among the courses, and the
+ * tournament rounds, seen cells and open ids name groups and rounds. The sign-in
+ * screen asks this of the live dataset before the store exists, and offers to
+ * erase it only when it does (#485).
+ */
+export async function datasetHoldsData(demoMode: boolean): Promise<boolean> {
+  const data = await loadDataset(demoMode);
+  return (
+    data.groups.length > 0 ||
+    data.courses.length > 0 ||
+    data.rounds.length > 0 ||
+    data.outings.length > 0 ||
+    data.clubs.length > 0 ||
+    data.usualScore != null ||
+    data.marks.length > 0
+  );
+}
+
+/** Wipes one dataset. Used by "reset demo data", "erase everything" and the sign-in screen's erase. */
 export async function clearDataset(demoMode: boolean): Promise<void> {
   await AsyncStorage.removeItem(dataKey(demoMode));
 }
