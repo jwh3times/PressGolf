@@ -6,6 +6,7 @@ import type { MoveNotice } from '../move-notices';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from '../remote';
 import { emptySnapshot, toRows } from '../rows';
 import { useDataSync } from '../useDataSync';
+import { accountGone } from '../supabase';
 import type { SeenCells } from '../rows';
 
 jest.mock('../remote', () => ({
@@ -17,6 +18,7 @@ jest.mock('../remote', () => ({
   reconcile: jest.fn(),
 }));
 jest.mock('../merge-shared', () => ({ changesAnything: jest.fn(), mergeShared: jest.fn() }));
+jest.mock('../supabase', () => ({ accountGone: jest.fn() }));
 
 const mockReconcile = reconcile as jest.MockedFunction<typeof reconcile>;
 const mockPush = pushChanges as jest.MockedFunction<typeof pushChanges>;
@@ -26,6 +28,7 @@ const mockPullRemovals = pullCourseRemovals as jest.MockedFunction<typeof pullCo
 const mockPullLibrary = pullLibraryCourses as jest.MockedFunction<typeof pullLibraryCourses>;
 const mockMergeShared = mergeShared as jest.MockedFunction<typeof mergeShared>;
 const mockChangesAnything = changesAnything as jest.MockedFunction<typeof changesAnything>;
+const mockAccountGone = accountGone as jest.MockedFunction<typeof accountGone>;
 
 const seeded = buildDemoDataset(1_750_000_000_000);
 const documents = {
@@ -73,6 +76,7 @@ beforeEach(() => {
   mockPullLibrary.mockResolvedValue(emptySnapshot());
   mockMergeShared.mockImplementation((local) => local);
   mockChangesAnything.mockReturnValue(false);
+  mockAccountGone.mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -422,6 +426,116 @@ it('reports a later push failure and retries on the next edit', async () => {
   await advancePush();
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
   expect(mockPush).toHaveBeenCalledTimes(2);
+});
+
+describe('an account deleted on another phone (#486)', () => {
+  it('says so when first contact is refused, rather than passing on the refusal, and leaves the phone as it was', async () => {
+    mockReconcile.mockRejectedValueOnce(new Error('groups: violates foreign key constraint'));
+    mockAccountGone.mockResolvedValue(true);
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+
+    await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
+
+    expect(view.result.current.message).toBeNull();
+    expect(input.onAdoptRemote).not.toHaveBeenCalled();
+    expect(input.onSharedData).not.toHaveBeenCalled();
+  });
+
+  it('says so when a later push is refused, and sends nothing more that session', async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
+    mockAccountGone.mockResolvedValue(true);
+    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await advancePush();
+    await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
+    const pulls = mockPullRemovals.mock.calls.length;
+
+    await view.rerender({ ...input, documents: { ...documents, courses: [] } });
+    await advancePush();
+    await advancePush();
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPullRemovals).toHaveBeenCalledTimes(pulls);
+    expect(view.result.current.status).toBe('account-deleted');
+    expect(input.onSharedData).not.toHaveBeenCalled();
+  });
+
+  it('keeps the plain error, and keeps trying, when the account is still there', async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    mockPush.mockRejectedValueOnce(new Error('push failed'));
+    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await advancePush();
+
+    await waitFor(() => expect(view.result.current.status).toBe('error'));
+    expect(view.result.current.message).toBe('push failed');
+    expect(mockAccountGone).toHaveBeenCalled();
+
+    await view.rerender({ ...input, documents: { ...documents, courses: [] } });
+    await advancePush();
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    expect(mockPush).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't leave a failure behind for a later session when sync went off while it asked", async () => {
+    let answer!: (gone: boolean) => void;
+    mockReconcile.mockRejectedValueOnce(new Error('offline'));
+    mockAccountGone.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(mockAccountGone).toHaveBeenCalled());
+
+    await view.rerender({ ...input, enabled: false });
+    await view.rerender(input);
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await act(async () => answer(false));
+
+    expect(view.result.current.status).toBe('synced');
+  });
+
+  it("doesn't stop a later session's pushes when sync went off while a refused push asked", async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    let answer!: (gone: boolean) => void;
+    mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
+    mockAccountGone.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await advancePush();
+    await waitFor(() => expect(mockAccountGone).toHaveBeenCalled());
+
+    await view.rerender({ ...input, enabled: false });
+    await view.rerender(input);
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await act(async () => answer(true));
+    expect(view.result.current.status).toBe('synced');
+
+    await view.rerender({ ...input, documents: { ...documents, courses: [] } });
+    await advancePush();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(2));
+  });
+
+  it('starts again from first contact after signing out and back in', async () => {
+    mockReconcile.mockRejectedValueOnce(new Error('groups: violates foreign key constraint'));
+    mockAccountGone.mockResolvedValueOnce(true);
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
+
+    await view.rerender({ ...input, enabled: false });
+    expect(view.result.current.status).toBe('off');
+    await view.rerender(input);
+
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    expect(mockReconcile).toHaveBeenCalledTimes(2);
+    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await advancePush();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+  });
 });
 
 it('does not push while first contact is in flight and ignores completion after unmount', async () => {

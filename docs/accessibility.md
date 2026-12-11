@@ -73,6 +73,15 @@ substitute for assistive-technology use on both platforms.
   widths and runs axe on them. It hasn't been tried yet with VoiceOver or
   TalkBack or at the largest text size on a phone
   ([#215](https://github.com/jwh3times/PressGolf/issues/215)).
+- **Account deleted** ([#486](https://github.com/jwh3times/PressGolf/issues/486))
+  is Settings' sync card on a phone whose account was deleted on another phone:
+  its label and a note in plain words, in the card's existing text, with no new
+  control. It points to the **Sign out** button below it. The note has no line
+  limit or cap on the text size. Jest covers the wording and that the button is
+  there; it isn't in the web suite, which can't delete an account under a
+  signed-in phone, and it hasn't been tried with VoiceOver or TalkBack or at the
+  largest text size on a phone (step 7 of
+  [#215](https://github.com/jwh3times/PressGolf/issues/215)).
 - **Abandon round** ([#259](https://github.com/jwh3times/PressGolf/issues/259))
   is a named button on Settle, under **Post to the season ledger**, and a choice
   in History's prompt for a round that's still going (**Cancel**, **Abandon

@@ -5,6 +5,7 @@ import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOuti
 import { changesAnything, mergeShared } from './merge-shared';
 import { applyFollowed, applyMoveNotices, followMoveNotices, keepingPhoneOnly, type MoveNotice } from './move-notices';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents, type SeenCells, type Snapshot } from './rows';
+import { accountGone } from './supabase';
 
 export interface SyncState {
   /**
@@ -13,8 +14,11 @@ export interface SyncState {
    * synced   — the server has what this phone has.
    * pending  — there are edits the server has not been told about yet.
    * error    — the last attempt failed. The round carries on regardless.
+   * account-deleted — the auth server says the account no longer exists, as
+   *            after it was deleted on another phone (#486). Nothing more is
+   *            sent until sync goes off; the phone's data is left as it is.
    */
-  status: 'off' | 'syncing' | 'synced' | 'pending' | 'error';
+  status: 'off' | 'syncing' | 'synced' | 'pending' | 'error' | 'account-deleted';
   at: number | null;
   message: string | null;
 }
@@ -42,6 +46,19 @@ const createdCourses = (own: Snapshot | null): ReadonlySet<string> => new Set((o
 function holdsUnseenCourse(held: Documents, server: Snapshot, shared: Snapshot): boolean {
   const seen = new Set([...server.courses, ...shared.courses].map((course) => course.id));
   return held.courses.some((course) => !seen.has(course.id));
+}
+
+/**
+ * The state a failed push or pull leaves sync in.
+ *
+ * A write refused because the account was deleted on another phone reads like any
+ * other refusal, so the error itself is never matched. Only the auth server can say
+ * the account is gone (#486); it's asked, and anything short of that answer is the
+ * plain error, with the failure's own message.
+ */
+export async function syncFailure(error: unknown): Promise<SyncState> {
+  if (await accountGone()) return { status: 'account-deleted', at: Date.now(), message: null };
+  return { status: 'error', at: Date.now(), message: error instanceof Error ? error.message : 'Could not reach the server.' };
 }
 
 /** Long enough that a hole's worth of taps goes up as one write. */
@@ -85,6 +102,8 @@ export function useDataSync(options: {
   const running = useRef<Promise<void>>(Promise.resolve());
   // Goes up each time sync goes off, so a push that outlives it knows to leave things alone.
   const session = useRef(0);
+  // The account was deleted on another phone: every write would be refused, so none is tried.
+  const gone = useRef(false);
   const adopt = useRef(onAdoptRemote);
   const shared = useRef(onSharedData);
   const moved = useRef(onMoveNotices);
@@ -103,12 +122,12 @@ export function useDataSync(options: {
     latest.current = documents;
   }, [onAdoptRemote, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen, documents]);
 
-  const fail = useCallback((error: unknown) => {
-    setState({
-      status: 'error',
-      at: Date.now(),
-      message: error instanceof Error ? error.message : 'Could not reach the server.',
-    });
+  const fail = useCallback(async (error: unknown, stillOn: () => boolean) => {
+    const failed = await syncFailure(error);
+    // Asking takes a round trip, long enough for sync to go off and start again.
+    if (!stillOn()) return;
+    if (failed.status === 'account-deleted') gone.current = true;
+    setState(failed);
   }, []);
 
   // Before every push, on both paths below. An organiser's day that's gone makes a
@@ -180,6 +199,7 @@ export function useDataSync(options: {
     if (!enabled) {
       serverHas.current = null;
       session.current += 1;
+      gone.current = false;
       return;
     }
     if (serverHas.current) return;
@@ -197,7 +217,7 @@ export function useDataSync(options: {
         if (cancelled) return;
         setState({ status: 'synced', at: Date.now(), message: null });
       } catch (error) {
-        if (!cancelled) fail(error);
+        if (!cancelled) await fail(error, () => !cancelled);
       } finally {
         inFlight.current = false;
       }
@@ -213,6 +233,7 @@ export function useDataSync(options: {
     if (!enabled) return;
 
     const push = () => {
+      if (gone.current) return;
       // Still busy, as on a slow connection. Dropping this would leave an edit, or the
       // merge after first contact, waiting for the next edit.
       if (inFlight.current) {
@@ -261,7 +282,7 @@ export function useDataSync(options: {
           caughtUp.current(seenIn(sharedHas.current));
           setState({ status: 'synced', at: Date.now(), message: null });
         } catch (error) {
-          fail(error);
+          await fail(error, () => session.current === started);
         } finally {
           inFlight.current = false;
         }

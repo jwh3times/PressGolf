@@ -1042,7 +1042,14 @@ two jobs:
   to an hour, and the policies only compare a row with the token. A forgotten
   second phone, or a phone that lost the reply and read it as no signal, would
   otherwise upload the whole season again on first contact. The write is refused,
-  so that phone reports a sync error and keeps its data. It's signed out when its
+  and that phone keeps its data. A refused write reads like any other refusal, so
+  on any failed push or pull `useDataSync` asks the auth server for the signed-in
+  user (`accountGone` in `src/sync/supabase.ts`), never matching the error's text.
+  Only its `user_not_found` answer puts sync in the `account-deleted` state; no
+  signal or any other answer leaves the plain error. In that state Settings' sync
+  card says the account was deleted on another phone, that nothing on this phone
+  will be backed up and that its data stays here, and points to **Sign out**, and
+  sync sends nothing more until it goes off (#486). It's signed out when its
   token runs out and the refresh is refused: `auth-js` keeps a session while its
   access token still works. The data then stays on the phone behind the sign-in
   screen, which offers to erase it: see

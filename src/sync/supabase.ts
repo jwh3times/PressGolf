@@ -58,6 +58,26 @@ export async function currentUserId(): Promise<string | null> {
   return data.session?.user?.id ?? null;
 }
 
+/**
+ * Whether the auth server says the signed-in account no longer exists, as after
+ * it was deleted on another phone (#486). That phone's access token still works
+ * for up to an hour, so its writes are refused rather than its sign-in.
+ *
+ * True only on the auth server's own answer for a missing user. No signal, a
+ * server that's down, nobody signed in, or any other answer is false: the caller
+ * then treats the failure as it treats any other.
+ */
+export async function accountGone(): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.auth.getUser();
+    return error?.code === 'user_not_found';
+  } catch {
+    return false;
+  }
+}
+
 /** The id a server write is attributed to. Refuses rather than guessing. */
 export async function requireUserId(): Promise<string> {
   const id = await currentUserId();
