@@ -61,6 +61,13 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   screen's live round shows the score to par, and **History** shows the score. It posts like any
   round, adding a round played and nothing won or lost to the season ledger, and a tournament
   round works the same.
+- A signed-out phone that still holds its own data can erase it from the sign-in screen (#485).
+  **Erase this phone's data** shows only while the phone holds groups, courses, rounds, a bag or
+  other data of its own, whether it was signed out from Settings or its account was deleted on
+  another phone. It asks first, saying every group, course and round on the phone goes, including
+  rounds that never reached the server, and that it can't be undone. Erasing leaves the demo data,
+  the theme and the remembered sign-in email, and the next sign-in starts with only what the server
+  holds for that account.
 
 ### Changed
 

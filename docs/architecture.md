@@ -1164,8 +1164,9 @@ A maintainer handles an emailed request with the same clean-up function; see
 ### Erasing a signed-out phone
 
 A signed-out phone keeps the live dataset, whether it signed out itself (Settings
-says so) or its account was deleted on another phone; the app can't tell the two
-apart. The sign-in screen shows **Erase this phone's data**
+says so), a [password reset](#password-reset-and-email-confirmation) signed it
+out, or its account was deleted on another phone; the app can't tell these apart.
+The sign-in screen shows **Erase this phone's data**
 (`src/components/EraseThisPhone.tsx`, #485) only while that dataset holds
 something: a group, course, round, outing, club, usual score or mark. A phone
 with nothing stored, a blob saved empty, or only the demo's dataset shows nothing.
