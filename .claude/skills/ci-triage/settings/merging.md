@@ -39,6 +39,8 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
 - **Read by:** land
 - **Value:** the command that brings a pull request whose branch is behind `main` up to date, with
   `<n>` where its number goes; or `none`, when `main` does not require branches to be up to date.
+  It merges `main` in, never rebases: after it, `land` accepts only a new head that merges the old
+  head with a commit on `main`, and stops on any other as a push by someone else.
 - **Default:** `gh pr update-branch <n>`, which merges `main` into the branch on GitHub; `none` when
   the branch rules are not strict.
 - **Discover:** the `required_status_checks` rule's `strict_required_status_checks_policy`, and
@@ -51,7 +53,11 @@ stale label, publishing an advisory's resolution), which `land` runs before the 
   date, as a command with `<n>` (`gh pr comment <n> --body "@dependabot rebase"`,
   `gh pr update-branch <n> --rebase`). A merge commit pushed onto Dependabot's branch, which
   `gh pr update-branch` makes, can stop Dependabot from rebasing it later; repositories differ on
-  which cost they take.
+  which cost they take. Only the `@dependabot rebase` comment clears a conflict: GitHub refuses
+  to update a conflicting branch, so with any other value `land` stops on a conflict and reports
+  it. It applies only while Dependabot manages the PR (`land.mjs pr`'s
+  `maintainedByDependabot`): once a commit by anyone else is on the branch, a pushed fix or a
+  merge of `main`, `land` uses `Catch-up`, and stops on a conflict like any other PR's.
 - **Default:** the `Catch-up` value.
 - **Discover:** the `Guide`'s section on dependency pull requests. Write the heading only when it
   differs from `Catch-up`.

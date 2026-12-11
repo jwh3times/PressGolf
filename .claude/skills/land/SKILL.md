@@ -65,7 +65,7 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
 | `merged` | Already merged: take `mergeCommit` to step 6. |
 | `closed` | Stop. A Dependabot PR closed by a rebase may have a replacement (`gh pr list --author app/dependabot`); report it. It is a new PR, so it needs approval unless the `Guide` says otherwise, and its diff is read again for packages the first lacked. |
 | `draft` | Stop and ask. |
-| `conflicts` | A Dependabot PR: step 3, whose `Dependabot catch-up` rebases it. Any other: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. |
+| `conflicts` | A PR Dependabot still manages (`maintainedByDependabot`) whose `Dependabot catch-up` is a `@dependabot rebase` comment: step 3, where Dependabot rebases it. Any other catch-up updates the branch, which GitHub refuses on a conflict (`Cannot update PR branch due to conflicts`): stop and report, saying Dependabot rebases a PR it manages once it conflicts, or on a `@dependabot rebase` the user posts. Any other PR, a Dependabot PR carrying someone else's commit included: stop and report. Resolving a conflict is a change to the branch, which a merge approval does not cover; offer it. For a Dependabot PR carrying someone else's commit, the offer is `@dependabot recreate`, which overwrites that commit, then the fix pushed again onto the recreated branch (`dependabot` step 8), each on the user's word. |
 | `behind` | Step 3. |
 | `pending`, `failed`, `missing-checks`, `blocked` | Step 4. |
 | `ready` | Step 5. |
@@ -78,14 +78,21 @@ Keep `headSha` as the head being landed, and `closing` and `mentioned` for step 
    origin/main`) is a merge, not a `chore(release):` stamp, wait for its release:
    `land.mjs release --sha <that commit> --workflow <Release workflow> --wait 300`, until it is no
    longer `running`.
-2. **Run `Catch-up`**, or `Dependabot catch-up` when `dependabot` is true, with the PR's number.
-   With `Catch-up: none`, the `Guide` says how the branch reaches `main`.
+2. **Run `Catch-up`**, or `Dependabot catch-up` while `maintainedByDependabot` is true, with the
+   PR's number. A Dependabot PR carrying someone else's commit (`othersCommitted`) takes
+   `Catch-up`: Dependabot no longer rebases it, `@dependabot recreate` would drop that commit,
+   and a `--rebase` update would replay the tested commit under a new sha.
+   With `Catch-up: none`, the `Guide` says how the branch reaches `main`. A catch-up command that
+   fails (a non-zero exit) leaves the head where it was: stop and report its output, rather than
+   waiting for a head that will not move.
 3. **Wait for the new head:**
    `land.mjs pr --repo ... --pr <n> --moved-from <old head> --wait 300` returns once `headSha` is
    no longer the old head, and answers for the new one, which is now the one being landed. Still on
    the old head when it returns (`timedOut`), run it again rather than the catch-up: a Dependabot
    command can take minutes, or go unanswered, and the `Guide` says how long to wait and what to do
-   next.
+   next. `head-moved` here means the new head is not the catch-up's own (`newHead.reason` says
+   why): someone pushed during the wait. Stop and ask (step 1), naming the new head and the
+   reason.
 4. Go to step 4 with the new head.
 
 ## 4. Wait for the checks
@@ -177,8 +184,10 @@ step the `Guide` says the user runs is given to them as exact commands, one per 
 
 ## 8. Issues and the board
 
-- **Read the PR again** (`land.mjs pr`): each issue in `closing` should now be `CLOSED`. One still
-  open is reported.
+- **Read the PR again**, waiting for GitHub to close what it links:
+  `land.mjs pr --repo "<Public repository>" --pr <n> --wait 300`, which returns once every issue in
+  `closing` is `CLOSED`, or a minute after the call while one is still open. Each issue in `closing`
+  should now be `CLOSED`. One still open is reported.
 - **Each issue in `mentioned` that was open before the merge must still be open.** One the merge
   closed by mistake is reported, and reopened when the user agrees or the `Guide` says to; reopening
   does not move its board item back, so set that too.
