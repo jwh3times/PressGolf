@@ -19,6 +19,7 @@ import {
   passwordProblem,
   passwordResetMessage,
 } from '../auth/validate';
+import { EraseThisPhone } from './EraseThisPhone';
 import { Screen } from './Screen';
 import { SiteLinks } from './SiteLinks';
 import { Body, Display, Eyebrow, Mono, PrimaryButton } from './primitives';
@@ -246,6 +247,8 @@ export function SignInScreen() {
         >
           <Text style={styles.swap}>Try the demo</Text>
         </Pressable>
+
+        <EraseThisPhone />
 
         <View style={{ gap: 6 }}>
           <Eyebrow>Once you are in</Eyebrow>

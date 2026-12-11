@@ -268,6 +268,12 @@ demo" card with **Sign in** and no Sign out (`settings-demo`). It also checks
 that a reload stays in the demo and that **Sign in** returns to the sign-in
 screen.
 
+`tests/web/erase.spec.ts` (#485) is a signed-out phone that still holds live
+data: it puts a bag in the live dataset's storage before the app opens, so the
+sign-in screen shows **Erase this phone's data** (`sign-in-erase`) and, once
+tapped, its confirmation (`sign-in-erase-confirm`). It checks that Cancel keeps
+the data, that Erase removes the control, and that a reload still shows none.
+
 `tests/web/themes.spec.ts` does the same for the themes other than the
 default: Home, Score (hole by hole) and Settle in dark high contrast, light,
 light high contrast, and light with the violet accent, each opened from a saved

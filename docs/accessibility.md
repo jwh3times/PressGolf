@@ -61,6 +61,18 @@ substitute for assistive-technology use on both platforms.
   demo (`sign-in`, `settings-demo`) at both widths and runs axe on them. The
   maintainer checked it on a phone with a screen reader and at the largest text
   size on 2026-11-06, before the change merged.
+- **Erase this phone's data** ([#485](https://github.com/jwh3times/PressGolf/issues/485))
+  on the sign-in screen is a named button. Its confirmation is on the screen,
+  not an Alert: a header, the warning, and named **Erase** and **Cancel**
+  buttons. `announceForAccessibility` reads out the question and its warning
+  when it opens, and the outcome after an erase; the outcome is also a live
+  region, and a failure is an `alert`. None of its text has a line limit or a
+  cap on the text size, and its buttons grow with their text. Jest covers the
+  names, the announcements and the wrapping; the web suite records the control
+  and its confirmation (`sign-in-erase`, `sign-in-erase-confirm`) at both
+  widths and runs axe on them. It hasn't been tried yet with VoiceOver or
+  TalkBack or at the largest text size on a phone
+  ([#215](https://github.com/jwh3times/PressGolf/issues/215)).
 - **Abandon round** ([#259](https://github.com/jwh3times/PressGolf/issues/259))
   is a named button on Settle, under **Post to the season ledger**, and a choice
   in History's prompt for a round that's still going (**Cancel**, **Abandon

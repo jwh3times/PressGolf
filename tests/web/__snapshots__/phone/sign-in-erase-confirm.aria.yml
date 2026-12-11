@@ -1,0 +1,18 @@
+- text: Press Sign in Your account is what puts your name against a score when the group is scoring on four phones at once. Email
+- textbox "Email":
+  - /placeholder: you@example.com
+- text: Password
+- textbox "Password":
+  - /placeholder: ""
+- button "Sign in"
+- button "Forgot password?"
+- button "No account yet? Create one"
+- button "Try the demo"
+- text: This phone
+- heading "Erase this phone’s data?" [level=1]
+- text: Every group, course and round on this phone goes, including rounds that never reached the server. This can’t be undone.
+- button "Erase"
+- button "Cancel"
+- text: Once you are in You stay signed in. The app opens straight onto your card after this, with or without signal — scoring, settling and the season ledger all run on the phone.
+- link "Privacy policy"
+- link "Support": Support ›
