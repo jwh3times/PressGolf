@@ -71,6 +71,12 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ### Changed
 
+- A phone still signed in to an account that was deleted on another phone now says so (#486).
+  Settings shows **Account deleted**: nothing on this phone will be backed up, what's on it stays
+  on it, and **Sign out** leads to the sign-in screen, which can then erase it. Before, it showed
+  the server's refusal and said the rounds would go up when it could, which they never would. The
+  phone stops trying to back up until it signs out, and nothing on it changes. Every other sync
+  failure, no signal included, reads as it did.
 - Hole notes are now each golfer's own, not part of the course everyone shares (#380). Only you,
   and the guests of an outing you organise on that course, read yours. A guest sees the
   organiser's notes on the hole map, under "From the organiser" and read only, above their own,

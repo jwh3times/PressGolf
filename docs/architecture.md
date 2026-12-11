@@ -1402,6 +1402,7 @@ scripts/
   run.sh            runs every flow, retrying each once
   passes.sh         runs the flows at default and maximum text size
   pin-status-bar.sh fixes the status bar's time, battery and signal for screenshots
+  a11y-allowlist.json the accessibility-tree lint's accepted exceptions, each with its reason
 ```
 
 Expo Router screens belong in `src/app/`; non-route components and logic do not.
