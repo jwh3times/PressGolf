@@ -100,7 +100,8 @@ the `production` environment, read only by the Store build job, which pins
 `eas-cli`; the App Store Connect and Play submission keys stay on EAS. The
 release GitHub App, installed on this repository only with contents and
 pull-request access, is used only by the hand-started Prepare release workflow,
-and its private key is a repository secret.
+and its private key is a secret of the `release` environment, whose branch
+policy admits only `main`.
 
 Production migration credentials are scoped to the GitHub `production`
 environment. Local `.env` files are ignored; `.env.op` contains unresolved
