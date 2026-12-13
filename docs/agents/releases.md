@@ -56,8 +56,13 @@ revisit this.
 Two credentials, both set up by the maintainer (#324, #325; the steps are in each issue):
 
 - **The release App**, a GitHub App installed on this repository only, with read and write access to
-  contents and pull requests. Its client ID and private key are the repository secrets
-  `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`, read only by Prepare release.
+  contents and pull requests. Its client ID is the repository secret `RELEASE_APP_CLIENT_ID`. Its
+  private key, `RELEASE_APP_PRIVATE_KEY`, is an environment secret of the `release` environment,
+  and Prepare release's job declares `environment: release`. The environment's deployment-branch
+  policy admits only `main`, so a workflow on another branch cannot read the key, as it could a
+  repository secret; Prepare release still runs, since it is dispatched from `main`. The
+  environment, its policy and the secret are set in repository settings, not in code. Both are
+  read only by Prepare release.
 - **`EXPO_TOKEN`**, an Expo robot user's access token with access to the project, in the `production`
   environment, read only by **Store build**. The App Store Connect API key and the Play service
   account are already held on EAS (`docs/development.md`), so no store credential is in GitHub.
