@@ -89,6 +89,14 @@ explicit `owner_id`, then apply it.
   and every send fails as a 500. `docker stop supabase_inbucket_PressGolf` makes the provider
   refuse. Revert both edits and restart the stack before running the integration tests, which
   need confirmations off ([Configuring Supabase](../development.md#configuring-supabase)).
+- **To reproduce CI's fresh-stack `npx supabase start` without touching the local data** (#498),
+  `npx supabase stop` this stack, then start one in a scratch `git worktree` of the branch whose
+  `supabase/config.toml` sets `project_id` to a scratch name: fresh volumes, same port block. For a
+  Linux host's port binding rather than Docker Desktop's, run the Linux CLI from a `node:22`
+  container with `--network host` and the Docker socket mounted, and mount the worktree at its
+  Docker Desktop VM path (`/run/desktop/mnt/host/c/...`) so the CLI's bind mounts resolve. The
+  guard refuses `npx supabase stop --no-backup`, so the scratch volumes
+  (`supabase_*_<scratch name>`) stay until the maintainer removes them.
 
 ## Linting workflows and scripts
 
