@@ -229,7 +229,7 @@ jobs:
       # with every migration applied. Only the services the app talks to are
       # started.
       - name: Start a local Supabase stack
-        run: npx supabase start -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
+        run: npx supabase start --debug -x studio,imgproxy,storage-api,logflare,vector,mailpit,postgres-meta,supavisor
 
       # Two accounts sync a season, share an outing by code and score it
       # together; neither can read or write what the other has not shared. An
