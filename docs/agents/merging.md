@@ -37,10 +37,18 @@ and what has gone wrong.
   `new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))`.
 - **"Sync against a local Supabase stack" red at its "Start a local Supabase stack" step**, with
   `failed to start docker container "supabase_db_PressGolf"` ending `failed to bind host port
-  0.0.0.0:54322/tcp: address already in use`, is the hosted runner, not the code (seen once, on #418,
-  2026-11-28, when the stack used Supabase's default ports; it now binds its own block, so the port
-  reads 54352). Re-run the failed jobs once (`gh run rerun <id> --failed`). A second failure, or
-  another error in that step, is not this red.
+  0.0.0.0:54352/tcp: address already in use`, is the hosted runner, not the code. Seen on #418
+  (2026-11-28, on Supabase's default port 54322, before the stack had its own block) and on #498
+  (2026-12-14, CLI 3.6.0), where it failed on both attempts, on two fresh runners, then passed on
+  the next two pushes with the same CLI; a fresh local `supabase start` of 3.6.0 started cleanly.
+  Re-run the failed jobs (`gh run rerun <id> --failed`); it can fail again on the re-run, and on
+  #498 the next push cleared it. Another error in that step is not this red.
+- **"UI regression and accessibility" red on a screenshot diff of a few pixels, on a tree whose
+  same job has already passed**, is a flake (seen once, on `main`'s merge of #498, 2026-12-14, run
+  49397460641: 4 pixels in `[reflow-320] tests/web/erase.spec.ts`'s `sign-in-erase-confirm.png`,
+  on a tree identical to the PR head that passed). Re-run the failed jobs once
+  (`gh run rerun <id> --failed`); on `main`, **Tag the release** waits on it. A diff on a tree that
+  has not passed, or a second failure, is a real failure: read the `playwright-report` artifact.
 - **A merge updates production through CI's "Apply migrations to Supabase" job**, which `land`
   watches ([Deploys](#deploys)). After a merge made some other way, check that it succeeded. No
   manual `db:push` is needed.
@@ -68,6 +76,11 @@ and what has gone wrong.
   the failure (oxlint 1.92.0 dropped a false positive). Read the rebased run before writing a fix.
 - **A `@playwright/test` bump also moves `ci.yml`'s container image and version-check pin**
   ([UI regression and accessibility](../testing-and-ci.md#ui-regression-and-accessibility-web)).
+  The first run on a new image can spend the job's 15-minute `timeout-minutes` pulling it: the
+  "UI regression and accessibility" job is cancelled while still in "Initialize containers", before
+  any repository step. That is the runner, not the bump; re-run the failed jobs
+  (`gh run rerun <id> --failed`; #498, v1.66.0-noble, run 49368485536, 2026-12-14, passed on the
+  re-run). A failure in a later step is not this red.
 - **`expo-doctor` patch drift reddens every branch** when Expo ships patches, even a PR that touches
   no dependency: the only failing check is "Tests, types, lint", and its log lists "Patch version
   mismatches". On its own branch from `main`, run `npx expo install --fix` (it can exit 1 the first
