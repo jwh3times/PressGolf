@@ -16,9 +16,12 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   expect: {
-    // The container renders identically run to run, so no per-pixel tolerance:
-    // even a one-step colour change in a token is a change to review.
-    toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold: 0 },
+    // No per-pixel tolerance: even a one-step colour change in a token is a
+    // change to review. The same container still rasterises a few anti-aliased
+    // edge pixels one step apart on different runner hardware (#500: 4 pixels on
+    // a button's rounded corners), so up to 5 differing pixels pass. A 4x4-pixel
+    // change already counts 9, and a token change or a 1-pixel shift thousands.
+    toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold: 0, maxDiffPixels: 5 },
   },
   use: {
     baseURL: 'http://localhost:8099',

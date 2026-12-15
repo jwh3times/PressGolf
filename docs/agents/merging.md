@@ -43,12 +43,12 @@ and what has gone wrong.
   the next two pushes with the same CLI; a fresh local `supabase start` of 3.6.0 started cleanly.
   Re-run the failed jobs (`gh run rerun <id> --failed`); it can fail again on the re-run, and on
   #498 the next push cleared it. Another error in that step is not this red.
-- **"UI regression and accessibility" red on a screenshot diff of a few pixels, on a tree whose
-  same job has already passed**, is a flake (seen once, on `main`'s merge of #498, 2026-12-14, run
-  49397460641: 4 pixels in `[reflow-320] tests/web/erase.spec.ts`'s `sign-in-erase-confirm.png`,
-  on a tree identical to the PR head that passed). Re-run the failed jobs once
-  (`gh run rerun <id> --failed`); on `main`, **Tag the release** waits on it. A diff on a tree that
-  has not passed, or a second failure, is a real failure: read the `playwright-report` artifact.
+- **"UI regression and accessibility" red on a screenshot diff is not a flake.** Runner hardware
+  that draws a few anti-aliased edge pixels one step apart is absorbed by `maxDiffPixels: 5` in
+  `playwright.config.ts` (#500: 4 pixels on `sign-in-erase-confirm.png`'s button corners, failing
+  on some runners and not others). A diff above that is a real failure: read the
+  `playwright-report` artifact, and never re-run it in the hope it passes. On `main`,
+  **Tag the release** waits on this job.
 - **A merge updates production through CI's "Apply migrations to Supabase" job**, which `land`
   watches ([Deploys](#deploys)). After a merge made some other way, check that it succeeded. No
   manual `db:push` is needed.

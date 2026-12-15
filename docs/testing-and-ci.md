@@ -234,7 +234,9 @@ tapping through the app, as a user would. On each screen it checks three things:
 
 1. **Screenshot.** It must match `tests/web/__snapshots__/<project>/<screen>.png`
    exactly: there is no per-pixel tolerance, so even a one-step change to a
-   colour token fails. Before the capture, `expectScreen` redraws every
+   colour token fails. Up to 5 differing pixels pass (`maxDiffPixels` in
+   `playwright.config.ts`): on different runner hardware the same container can
+   draw a few anti-aliased edge pixels one step apart (#500). Before the capture, `expectScreen` redraws every
    `backdrop-filter` (the tab bar's glass): after a tab switch Chromium can
    otherwise keep the glass's corners as drawn over the previous tab, which
    failed about one run in four.
