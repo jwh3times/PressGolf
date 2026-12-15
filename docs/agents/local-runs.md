@@ -110,6 +110,23 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w <dir>):/mnt" koalaman/shellc
 actionlint takes `-no-color` (`-color=never` is a parse error), and its image includes shellcheck
 for `run:` blocks.
 
+## Screenshot diffs in the web suite
+
+- **A local run can't reproduce a diff that comes from runner hardware.** On #500 the same
+  Playwright 1.66.0 container drew `sign-in-erase-confirm.png` byte-identically on the Windows PC
+  and a few pixels differently on some GitHub runners, so a local pass proves nothing about such a
+  diff. Work from CI's images instead: `gh run download <run> -n playwright-report -D <dir>` holds
+  `test-results/<test>/<name>-expected.png`, `-actual.png` and `-diff.png`.
+- **For a sub-second loop, run Playwright's own PNG comparator on two images** rather than the whole
+  suite. It is an internal API, so check it still exists after a Playwright bump:
+
+  ```js
+  const compare = require('playwright-core/lib/coreBundle').utils.getComparator('image/png');
+  compare(actualBuffer, expectedBuffer, { threshold: 0, maxDiffPixels: 5 }); // null on a match, else { errorMessage, diff }
+  ```
+
+  Pass the options `playwright.config.ts` sets for `toHaveScreenshot`.
+
 ## Native flows
 
 There is no Maestro or iOS simulator on the Windows PC, so `.maestro/` flows are proven only by
