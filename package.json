@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
@@ -48,12 +48,12 @@
     "fast-check": "^4.11.0",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.17",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.98.0",
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
-    "supabase": "^3.6.0",
+    "supabase": "^3.7.0",
     "test-renderer": "^1.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "scripts": {
     "start": "expo start --port 8086",
