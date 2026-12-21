@@ -98,6 +98,8 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ### Fixed
 
+- Expo Doctor flagged five outdated packages on every pull request. The app and its test
+  preset now use the patches required by Expo SDK 58.1.4.
 - Creating an account when the server can't send the confirmation email now says so plainly
   (#476). When the server had sent all the emails it may that hour, the message said yours would
   "send shortly", though nothing waits to be sent; when the mail service refused it, the server's
