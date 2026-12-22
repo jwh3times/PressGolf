@@ -146,8 +146,12 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 > `src/store/persistence.ts`):
 >
 > - Settings' **Erase my data**, shown while demo data is off (`src/app/settings.tsx`), which
->   predates this note. With sync on, the next push also deletes the account's groups, rounds and
->   bag from the server, since the phone no longer holds them (`deletions`, `src/sync/diff.ts`).
+>   predates this note. With sync on, the next push also deletes the account's own rows from the
+>   server, since the phone no longer holds them (`deletions`, `src/sync/diff.ts`): groups, rounds,
+>   outings, bag, ball marks and hole notes. It also deletes the courses the account added to the
+>   course library, which is a bug ([#514](https://github.com/jwh3times/PressGolf/issues/514)). A
+>   phone that hasn't synced since the app was opened sends no such push, and takes the account's
+>   copy back when it next syncs.
 > - The sign-in screen's **Erase this phone's data**, once signed out
 >   ([#485](https://github.com/jwh3times/PressGolf/issues/485), `src/components/EraseThisPhone.tsx`).
 >   It leaves the server's copy alone.
@@ -155,6 +159,37 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 >
 > The demo data and the theme stay with all three. Nothing new is collected, so neither store
 > answer changes.
+
+> **Amended 2026-12-22, again:** later changes have overtaken these parts of the Headline, the
+> table above, §3b, §4 and the open judgement calls:
+>
+> - **Account deletion exists** ([#206](https://github.com/jwh3times/PressGolf/issues/206)).
+>   Settings' **Delete account** (`src/app/delete-account.tsx`) deletes the account and what it
+>   owns from the server at once, through the `delete-account` Edge Function, and
+>   `pressgolf.cc/delete-account/` gives that path and an email request. Courses the account added
+>   stay in the course library without its ID, and scores it typed on someone else's card stay with
+>   that card's owner. This is the deletion path §3b waits for before "Users can request deletion"
+>   can be Yes, and it answers open call 6. The app still has no control to delete a group or an
+>   outing, or to leave one.
+> - **The policy, terms and contact addresses exist**
+>   ([#158](https://github.com/jwh3times/PressGolf/issues/158)), on `pressgolf.cc` (`site/public/`).
+>   Settings and the sign-in screen link to the policy and the support page
+>   (`src/components/SiteLinks.tsx`); `app.json` still sets no `privacyPolicy`. The policy covers
+>   other people's names, and gives the retention: account data for as long as the account exists,
+>   server backups and service logs for 7 days at most.
+> - **Courses are everyone's** ([#378](https://github.com/jwh3times/PressGolf/issues/378)). Every
+>   signed-in account can read a course's tees, card, greens and map, not only an outing's members.
+>   Signed in, a golfer takes a course off their list, which leaves it in the library
+>   (`src/app/courses.tsx`). A change suggested to someone else's course is stored with the
+>   suggester's account ID, readable by them and the admin (`course_suggestions`).
+> - **There are more recipients.** Resend sends the account emails, and Cloudflare serves the
+>   password-reset and email-confirmation pages. GolfCourseAPI.com gets a course name, or the ID of
+>   the course picked, from Press's server and with no account details, while the online lookup is
+>   switched on (`supabase/functions/course-lookup/`,
+>   [#387](https://github.com/jwh3times/PressGolf/issues/387)). **JC**, still open: whether the
+>   lookup, or the server's own course search, changes either store's search-history answer.
+> - **Open calls 1 to 5 are settled** as drafted (#158, 2026-10-20). The Maps SDK's collection is
+>   Shared on Play, with the purpose Analytics.
 
 ## 2. What the third-party SDKs and services collect themselves
 
