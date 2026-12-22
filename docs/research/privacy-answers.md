@@ -139,16 +139,22 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 > it or deletes their account; deleting a course on the phone doesn't delete the library's.
 > Nothing new is collected, so neither store answer changes.
 
-> **Amended 2026-12-22:** uninstalling is no longer the only way to delete the local copy, so the
-> last row of the table above and the Retention row in §4 no longer hold. The phone's own data
-> stays until the app is uninstalled or the data is erased in the app, which can be done three
-> ways: Settings' **Erase my data**, shown while demo data is off (`src/app/settings.tsx`); the
-> sign-in screen's **Erase this phone's data**, once signed out
-> ([#485](https://github.com/jwh3times/PressGolf/issues/485), `src/components/EraseThisPhone.tsx`);
-> and deleting the account from that phone (`docs/architecture.md` § Deleting an account). Each
-> clears the live dataset, `press:live` (`clearDataset`, `src/store/persistence.ts`). The demo data
-> and the theme stay. This is about the copy on the phone, which neither store counts as
-> collected, so neither store answer changes.
+> **Amended 2026-12-22:** the last row of the table above and the Retention row in §4 give
+> uninstalling as the only way to delete the local copy. It isn't, and wasn't when this was
+> written. The phone's own data stays until the app is uninstalled or the data is erased in the
+> app, which can be done three ways, each clearing the live dataset, `press:live` (`clearDataset`,
+> `src/store/persistence.ts`):
+>
+> - Settings' **Erase my data**, shown while demo data is off (`src/app/settings.tsx`), which
+>   predates this note. With sync on, the next push also deletes the account's groups, rounds and
+>   bag from the server, since the phone no longer holds them (`deletions`, `src/sync/diff.ts`).
+> - The sign-in screen's **Erase this phone's data**, once signed out
+>   ([#485](https://github.com/jwh3times/PressGolf/issues/485), `src/components/EraseThisPhone.tsx`).
+>   It leaves the server's copy alone.
+> - Deleting the account from that phone (`docs/architecture.md` § Deleting an account).
+>
+> The demo data and the theme stay with all three. Nothing new is collected, so neither store
+> answer changes.
 
 ## 2. What the third-party SDKs and services collect themselves
 
