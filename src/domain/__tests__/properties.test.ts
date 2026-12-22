@@ -25,8 +25,8 @@ function settledBy(transfers: Transfer[], ids: PlayerId[]): Record<PlayerId, num
 }
 
 describe('settlement properties', () => {
-  it('never mints or loses a cent: every round nets to zero, and the transfers repay it exactly', () => {
-    fc.assert(
+  it('never mints or loses a cent: every round nets to zero, and the transfers repay it exactly', async () => {
+    await fc.assert(
       fc.property(arbRound, ({ round, course, players }) => {
         const { net, transfers } = settleRound(round, course, players);
         expect(sum(Object.values(net))).toBe(0);
@@ -36,8 +36,8 @@ describe('settlement properties', () => {
     );
   });
 
-  it('settles a card exactly as the same round played live', () => {
-    fc.assert(
+  it('settles a card exactly as the same round played live', async () => {
+    await fc.assert(
       fc.property(arbRound, ({ round, course, players }) => {
         const live = settleRound({ ...round, entry: 'live' }, course, players);
         const card = settleRound({ ...round, entry: 'card' }, course, players);
@@ -47,8 +47,8 @@ describe('settlement properties', () => {
     );
   });
 
-  it('never counts a written score as more than was written', () => {
-    fc.assert(
+  it('never counts a written score as more than was written', async () => {
+    await fc.assert(
       fc.property(arbRound, ({ round, course, players }) => {
         const ctx = new RoundContext(round, course, players);
         for (const id of round.playerIds) {
@@ -65,8 +65,8 @@ describe('settlement properties', () => {
     );
   });
 
-  it('settles an outing so every cent is with a player or still in a pot, and each pot pays out what went in', () => {
-    fc.assert(
+  it('settles an outing so every cent is with a player or still in a pot, and each pot pays out what went in', async () => {
+    await fc.assert(
       fc.property(arbOuting, ({ outing, rounds, course, players }) => {
         const settlement = settleOuting(outing, rounds, course, players);
         const riding = sum(settlement.fieldGames.map((pot) => pot.unclaimedPot));
@@ -106,8 +106,8 @@ describe('transfer properties', () => {
       return Object.fromEntries(closed.map((v, i) => [`p${i}`, v]));
     });
 
-  it('needs at most one fewer transfer than there are players with money to move, and repays every one', () => {
-    fc.assert(
+  it('needs at most one fewer transfer than there are players with money to move, and repays every one', async () => {
+    await fc.assert(
       fc.property(arbNet, (net) => {
         const transfers = minimiseTransfers(net);
         const moving = Object.values(net).filter((v) => v !== 0).length;
@@ -121,9 +121,9 @@ describe('transfer properties', () => {
 });
 
 describe('handicap index properties', () => {
-  it('reads back every index it writes, plus handicaps included', () => {
+  it('reads back every index it writes, plus handicaps included', async () => {
     // Tenths from +20.0 (stored as −20.0) to 54.0, the range parseIndex accepts.
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: -200, max: 540 }), (tenths) => {
         const index = tenths / 10;
         expect(parseIndex(formatIndex(index))).toBe(index === 0 ? 0 : index);
