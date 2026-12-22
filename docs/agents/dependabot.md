@@ -118,7 +118,7 @@ review covers a grouped PR:
 - **A lone expo-router major cannot be repaired by rebasing.** The router moves a major while
   `expo` stays, and `npm ci` fails with `ERESOLVE` (`docs/agents/merging.md`; #197, closed for the
   next SDK upgrade). NEEDS EFFORT: it cannot be taken until that upgrade.
-- **jest-expo 58 is a Jest 30 preset.** The lockfile's `jest-expo` 58.0.17 depends on babel-jest,
+- **jest-expo 58 is a Jest 30 preset.** The lockfile's `jest-expo` 58.0.18 depends on babel-jest,
   jest-environment-jsdom, jest-snapshot and `@jest/globals` at `^30.0.0`. A jest major is NEEDS
   EFFORT until the jest-expo of a later SDK needs it; cite jest-expo's ranges from
   `package-lock.json`.
