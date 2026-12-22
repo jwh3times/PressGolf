@@ -120,9 +120,9 @@ describe('course versions (#377)', () => {
       expect(settleOuting(outing, onFirst, changed, roster).fieldGames).toEqual(settleOuting(outing, onFirst, field, roster).fieldGames);
     });
 
-    it('holds for any later change to the card, slope or rating', () => {
+    it('holds for any later change to the card, slope or rating', async () => {
       const holes = course.tees[0].holes;
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.array(fc.integer({ min: 3, max: 6 }), { minLength: holes.length, maxLength: holes.length }),
           fc.shuffledSubarray(holes.map((h) => h.strokeIndex), { minLength: holes.length, maxLength: holes.length }),

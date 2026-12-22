@@ -95,6 +95,8 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   **Scan scores** has to meet before it's built: at most 1 filled box in 100 wrong, and at least
   85% of the scores filled. Every wrong score is listed with its row and hole. Nothing in the app
   changes.
+- The settlement property tests now run on fast-check 5 and wait for each check to finish, so a
+  broken rule fails the test that names it. The app itself is unchanged (#509).
 
 ### Fixed
 
