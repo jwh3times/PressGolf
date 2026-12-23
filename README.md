@@ -191,9 +191,10 @@ As of October 2026:
   after a reinstall, and one taken off it still shows on another phone
   ([#398](https://github.com/jwh3times/PressGolf/issues/398)). That a new course
   has a location is checked by the phone, not the server, and picking it on a map
-  works on phones only. A course its creator deletes from the library after
-  another phone added it, and before that phone next syncs, goes back up as that
-  phone's account's own.
+  works on phones only. A phone on an older build, erased or not yet
+  holding a course its account added on another phone, still deletes that course
+  from the library ([#514](https://github.com/jwh3times/PressGolf/issues/514)),
+  and it goes back up from anyone else's phone holding it as their own.
   The search, adding and typing in a course have been checked in Jest and against
   a local stack, not on a phone. A round or outing a phone holds on a course the
   admin deletes before it first syncs stays on that phone and never syncs

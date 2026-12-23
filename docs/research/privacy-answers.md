@@ -191,6 +191,14 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 > - **Open calls 1 to 5 are settled** as drafted (#158, 2026-10-20). The Maps SDK's collection is
 >   Shared on Play, with the purpose Analytics.
 
+> **Amended 2026-12-22, a third time:** the bug the first of today's amendments names is fixed
+> ([#514](https://github.com/jwh3times/PressGolf/issues/514)). **Erase my data** no longer deletes
+> the courses the account added: a push leaves alone any course the phone doesn't hold
+> (`deletions`, `src/sync/diff.ts`), so they stay in the course library, as they do when the
+> account is deleted. A build from before the fix still deletes them. What else the erase deletes
+> from the server, and when, is as that amendment says, and the privacy policy now says it too.
+> Neither store answer changes.
+
 ## 2. What the third-party SDKs and services collect themselves
 
 | Party | What it says it collects | Role | Source |

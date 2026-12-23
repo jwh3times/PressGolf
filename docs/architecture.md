@@ -742,7 +742,8 @@ When the two Supabase public variables are present and a user is signed in,
    last known remote snapshot go up (`changedRows`), so an edit sends one
    score, not the season.
 4. Rows deleted locally are pruned child-first after comparison with the last
-   known remote snapshot.
+   known remote snapshot, except a course the phone doesn't hold and what hangs
+   from it ([below](#searching-the-library)).
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
    nothing merges it. A timer that fires while another sync is in flight tries again
@@ -1187,6 +1188,13 @@ data" erases, the live dataset, and leaves the demo dataset, the demo/live
 preference, the theme and the remembered sign-in email alone. The control then
 goes, and the next sign-in starts with no data of its own, pulling only what the
 server holds for that account.
+
+This erase leaves the server alone; Settings', with sync on, reaches it. The next push
+prunes the account's groups, rounds, outings, bag, marks and hole notes, and leaves its
+courses in the [library](#searching-the-library) (#514). Until first contact has
+succeeded since the app opened there is no server snapshot to prune against, so nothing
+is pushed, and the next first contact adopts the account's data back. So it does when
+the app closes before that push.
 
 The sign-in screen renders before the store exists, so it asks
 `datasetHoldsData(false)` and calls `clearDataset(false)` in
