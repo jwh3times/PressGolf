@@ -856,9 +856,9 @@ as two hooks, written there by `scripts/sync-agents.mjs`: a `PreToolUse` hook
 on the shell and edit tools (`Bash`, `PowerShell`, `Edit`, `Write`,
 `MultiEdit`, `NotebookEdit`), and a `PostToolUse` hook on edits (`Write`,
 `Edit`, `MultiEdit`) that runs it with `--post`. Before a call, it denies or
-asks about risky git and `gh` commands (a force-push, a push to `main`,
-discarding uncommitted work), edits to generated or installed skill files, and
-the commands and protected paths this repository adds in
+asks about risky git and `gh` commands (a force-push, a push to this project's
+`main`, discarding uncommitted work), edits to generated or installed skill
+files, and the commands and protected paths this repository adds in
 [`docs/agents/guard.md`](agents/guard.md), which owns that list. It only warns
 about Windows shell hazards. After an edit, it warns when the file now holds a
 NUL byte. A denied command or edit comes from this hook, not from a permission
