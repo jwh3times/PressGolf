@@ -244,6 +244,32 @@ describe('sync against a local Supabase stack', () => {
     await expect(pushChanges(toRows(merged), contact.own, shared)).resolves.toBeDefined();
   });
 
+  it('leaves the courses an account added in the library, whole, when its phone is erased, for whoever plays them (#514)', async () => {
+    const ann = await signUp('ann');
+    const season = await pushSeason('erase');
+    const server = await pullSnapshot();
+    const before = await pullLibraryCourses(season.courses.map((c) => c.id));
+    expect(before.tee_holes.length).toBeGreaterThan(0);
+
+    // Ben has a round on one of them, which the server won't let go.
+    await signUp('ben');
+    const his = demoDocuments(`${RUN}erase-ben`);
+    const solo = his.rounds.find((r) => r.outingId === null)!;
+    const [course] = season.courses;
+    const round = { ...solo, courseId: course.id, teeId: course.tees[0].id, playerTees: {}, handicapTees: {} };
+    const contact = await reconcile(
+      toRows({ groups: his.groups, courses: [course], rounds: [round], outings: [], clubs: [], marks: [] }),
+    );
+    expect(contact.status).toBe('pushed');
+
+    await signInAs(ann);
+    await pushChanges(emptySnapshot(), server, emptySnapshot());
+
+    const left = await pullSnapshot();
+    expect([left.groups, left.rounds, left.outings, left.clubs]).toEqual([[], [], [], []]);
+    expect(await pullLibraryCourses(season.courses.map((c) => c.id))).toEqual(before);
+  });
+
   it('finds library courses by name, nearest first, and adds one to a phone without making it its own (#383)', async () => {
     const ann = await signUp('ann');
     // Two courses with one name, a long way apart, and a third that doesn't match.

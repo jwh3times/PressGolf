@@ -109,7 +109,9 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert(
                 'Erase everything?',
-                'Deletes every group, course and round you have entered. This cannot be undone.',
+                store.libraryOpen
+                  ? 'Deletes every group and round you have entered. Courses you added come off your list and stay in Press for everyone. This cannot be undone.'
+                  : 'Deletes every group, course and round you have entered. This cannot be undone.',
                 [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Erase', style: 'destructive', onPress: () => store.eraseLiveData() },

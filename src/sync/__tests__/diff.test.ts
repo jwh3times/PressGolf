@@ -51,12 +51,32 @@ describe('deletions', () => {
     expect(countDeletions(deletions(rows, rows))).toBe(0);
   });
 
-  it('finds everything when the phone has been emptied', () => {
+  it("finds everything but the library's courses when the phone has been emptied (#514)", () => {
     const rows = demoRows();
+    rows.course_hole_notes.push({ course_id: rows.courses[0].id, number: 3, text: 'Mine, so it goes.' });
     const all = deletions(rows, emptySnapshot());
-    expect(countDeletions(all)).toBe(
-      TABLES.reduce((total, table) => total + rows[table].length, 0),
-    );
+    const library: (keyof Snapshot)[] = ['courses', 'tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'];
+    for (const table of TABLES) {
+      expect({ table, found: all[table].length }).toEqual({ table, found: library.includes(table) ? 0 : rows[table].length });
+    }
+    expect(rows.tee_holes.length).toBeGreaterThan(0);
+  });
+
+  it('leaves a course the phone no longer holds whole, and still finds a tee removed from one it does (#514)', () => {
+    const remote = demoRows();
+    const [held] = remote.courses;
+    const card = remote.tees.find((tee) => tee.course_id === held.id)!;
+    const gone = { ...held, id: 'gone' };
+    const goneTee = { ...card, id: 'gone-tee', course_id: gone.id };
+    remote.courses.push(gone);
+    remote.tees.push(goneTee);
+    remote.tee_holes.push({ ...remote.tee_holes[0], tee_id: goneTee.id, course_id: gone.id });
+    const local = demoRows();
+    local.tees = local.tees.filter((tee) => tee.id !== card.id);
+
+    const found = deletions(remote, local);
+    expect(found.tees).toEqual([{ id: card.id }]);
+    expect(countDeletions(found)).toBe(1);
   });
 
   it('finds nothing to remove when the phone has more than the server', () => {

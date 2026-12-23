@@ -778,10 +778,13 @@ golfer's courses (`myCourses`, which the Courses screen and the new round and ou
 pickers list) are every course on the phone but those taken off the list: a long press
 adds the course to `hiddenCourses`, saved in the dataset's one blob, and clears it as
 any group's default course. It stays on the phone for the rounds on it, and in the
-library, since dropping one of the account's own would delete it from the library with
-the next push. The list is the phone's alone (#398). Before a push, a course on the
-phone that neither the last server snapshot nor the last shared pull has seen, as one
-just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
+library. A push never deletes a course the phone doesn't hold, or its tees, cards, greens,
+map and versions (`deletions`, `src/sync/diff.ts`), so a phone that was erased, or hasn't
+seen a course added on another of the account's phones, leaves it there (#514). Settings'
+"Erase my data" puts the courses on `hiddenCourses` too, or the account's own would be back
+on the list at the next first contact. The list is the phone's alone (#398). Before a push,
+a course on the phone that neither the last server snapshot nor the last shared pull has
+seen, as one just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
 isn't pushed as this account's own. The demo and a build with no server keep the
 hand-typed **Create course**, on the phone only.
 
