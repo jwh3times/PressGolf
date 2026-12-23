@@ -742,7 +742,8 @@ When the two Supabase public variables are present and a user is signed in,
    last known remote snapshot go up (`changedRows`), so an edit sends one
    score, not the season.
 4. Rows deleted locally are pruned child-first after comparison with the last
-   known remote snapshot.
+   known remote snapshot, except a course the phone doesn't hold and what hangs
+   from it ([below](#searching-the-library)).
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
    nothing merges it. A timer that fires while another sync is in flight tries again
@@ -778,10 +779,13 @@ golfer's courses (`myCourses`, which the Courses screen and the new round and ou
 pickers list) are every course on the phone but those taken off the list: a long press
 adds the course to `hiddenCourses`, saved in the dataset's one blob, and clears it as
 any group's default course. It stays on the phone for the rounds on it, and in the
-library, since dropping one of the account's own would delete it from the library with
-the next push. The list is the phone's alone (#398). Before a push, a course on the
-phone that neither the last server snapshot nor the last shared pull has seen, as one
-just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
+library. A push never deletes a course the phone doesn't hold, or its tees, cards, greens,
+map and versions (`deletions`, `src/sync/diff.ts`), so a phone that was erased, or hasn't
+seen a course added on another of the account's phones, leaves it there (#514). Settings'
+"Erase my data" puts the courses on `hiddenCourses` too, or the account's own would be back
+on the list at the next first contact. The list is the phone's alone (#398). Before a push,
+a course on the phone that neither the last server snapshot nor the last shared pull has
+seen, as one just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
 isn't pushed as this account's own. The demo and a build with no server keep the
 hand-typed **Create course**, on the phone only.
 
@@ -1184,6 +1188,13 @@ data" erases, the live dataset, and leaves the demo dataset, the demo/live
 preference, the theme and the remembered sign-in email alone. The control then
 goes, and the next sign-in starts with no data of its own, pulling only what the
 server holds for that account.
+
+This erase leaves the server alone; Settings', with sync on, reaches it. The next push
+prunes the account's groups, rounds, outings, bag, marks and hole notes, and leaves its
+courses in the [library](#searching-the-library) (#514). Until first contact has
+succeeded since the app opened there is no server snapshot to prune against, so nothing
+is pushed, and the next first contact adopts the account's data back. So it does when
+the app closes before that push.
 
 The sign-in screen renders before the store exists, so it asks
 `datasetHoldsData(false)` and calls `clearDataset(false)` in

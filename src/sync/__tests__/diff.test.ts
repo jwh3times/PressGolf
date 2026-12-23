@@ -51,12 +51,36 @@ describe('deletions', () => {
     expect(countDeletions(deletions(rows, rows))).toBe(0);
   });
 
-  it('finds everything when the phone has been emptied', () => {
+  it("finds everything but the library's courses when the phone has been emptied (#514)", () => {
     const rows = demoRows();
+    const course_id = rows.courses[0].id;
+    rows.course_hole_notes.push({ course_id, number: 3, text: 'Mine, so it goes.' });
+    rows.course_greens.push({ course_id, number: 1, middle_lat: 1, middle_lng: 2, front_lat: null, front_lng: null, back_lat: null, back_lng: null, source: 'map' });
+    rows.course_features.push({ course_id, id: 'pond', kind: 'water', hole: 1, points: [[1, 2], [1, 3], [2, 3]], holes: null, source: 'map' });
+    rows.course_versions.push({ course_id, version: 1, tees: [] });
     const all = deletions(rows, emptySnapshot());
-    expect(countDeletions(all)).toBe(
-      TABLES.reduce((total, table) => total + rows[table].length, 0),
-    );
+    const library: (keyof Snapshot)[] = ['courses', 'tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'];
+    for (const table of TABLES) {
+      expect({ table, found: all[table].length }).toEqual({ table, found: library.includes(table) ? 0 : rows[table].length });
+    }
+    for (const table of library) expect({ table, rows: rows[table].length > 0 }).toEqual({ table, rows: true });
+  });
+
+  it('leaves a course the phone no longer holds whole, and still finds a tee removed from one it does (#514)', () => {
+    const remote = demoRows();
+    const [held] = remote.courses;
+    const card = remote.tees.find((tee) => tee.course_id === held.id)!;
+    const gone = { ...held, id: 'gone' };
+    const goneTee = { ...card, id: 'gone-tee', course_id: gone.id };
+    remote.courses.push(gone);
+    remote.tees.push(goneTee);
+    remote.tee_holes.push({ ...remote.tee_holes[0], tee_id: goneTee.id, course_id: gone.id });
+    const local = demoRows();
+    local.tees = local.tees.filter((tee) => tee.id !== card.id);
+
+    const found = deletions(remote, local);
+    expect(found.tees).toEqual([{ id: card.id }]);
+    expect(countDeletions(found)).toBe(1);
   });
 
   it('finds nothing to remove when the phone has more than the server', () => {

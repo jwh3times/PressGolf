@@ -232,9 +232,9 @@ export interface PushResult {
  * shared card that this phone changed: they go up without an owner, so an
  * edit leaves the row with whoever owns it, and a new one takes the column's
  * default, this account. `prune` removes rows the server still has and the
- * phone no longer does. It is refused for an empty local snapshot: a fresh
- * install that has not pulled yet would otherwise delete a season in order to
- * "sync" it.
+ * phone no longer does. Nothing here refuses it for an empty phone, which an
+ * erased one is: `reconcile` adopts the account's season instead of pushing
+ * from a phone that has not pulled yet.
  */
 export async function pushSnapshot(
   local: Snapshot,

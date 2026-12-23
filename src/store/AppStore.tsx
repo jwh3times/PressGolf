@@ -728,12 +728,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ...prev, rounds };
       });
 
-    const eraseLive = async () => {
+    /** `offList`: courses to keep off the golfer's list, should the account's come back. Saved, when there are any. */
+    const eraseLive = async (offList: string[] = []) => {
       // A save still on its debounce would otherwise write the dataset back.
       if (!state.demoMode && saveTimer.current) clearTimeout(saveTimer.current);
       await clearDataset(false);
       if (!state.demoMode) {
-        setState((prev) => ({
+        const save = offList.length > 0 ? commit : setState;
+        save((prev) => ({
           ...prev,
           groups: [],
           courses: [],
@@ -749,7 +751,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           activeOutingId: null,
           cardRoundId: null,
           seenCells: null,
-          hiddenCourses: [],
+          hiddenCourses: offList,
         }));
       }
     };
@@ -868,7 +870,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         })();
       },
       eraseLiveData: () => {
-        void eraseLive();
+        // The courses this account added stay in the library (#514), so the next first
+        // contact brings them back to the phone. Off the list, as if taken off one by one.
+        void eraseLive(state.courses.map((c) => c.id));
       },
       deleteAccount: async (password) => {
         setDeleting(true);
@@ -1033,8 +1037,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           courses: prev.courses.some((c) => c.id === added.id) ? prev.courses : [...prev.courses, added],
           hiddenCourses: prev.hiddenCourses.filter((id) => id !== added.id),
         })),
-      // Hidden rather than dropped: a round on it still needs it, and dropping one of this
-      // account's own would delete it from the library with the next push.
+      // Hidden rather than dropped: a round on it still needs it, and one of this account's
+      // own would come back with the account's season.
       removeFromMyCourses: (id) =>
         commit((prev) =>
           prev.hiddenCourses.includes(id)

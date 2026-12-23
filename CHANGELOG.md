@@ -108,6 +108,12 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   own "Error sending confirmation email" showed. Both now say the email wasn't sent, that nothing
   has changed, and to try again later: no account is kept, so **Create account** again is the way
   to retry. Sending the confirmation email again says the same when it's refused.
+- Courses you added no longer disappear from the course library for everyone (#514). Backing up
+  removed any of them that wasn't on the phone, so opening Press on a second phone could delete a
+  course added on the first, and **Erase my data** in Settings deleted them all. If someone else
+  had a round on the course, it lost its tees, hole cards, greens and map instead, and the phone's
+  backup stopped with an error. Now a course stays in the library, whole, whatever the phone
+  holds. **Erase my data** takes your courses off your list and says that they stay in Press.
 
 ## [1.6.0] - 2026-11-28
 

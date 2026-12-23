@@ -1647,9 +1647,17 @@ describe('management screen state matrices', () => {
     await user.press(screen.getByRole('switch', { name: 'Demo data' }));
     expect(actions.setDemoMode).toHaveBeenCalledWith(true);
     await user.press(screen.getByRole('button', { name: 'Erase my data' }));
+    expect(alert.mock.calls.at(-1)?.[1]).toMatch(/^Deletes every group, course and round/);
     alert.mock.calls.at(-1)?.[2]?.[1]?.onPress?.();
     expect(actions.eraseLiveData).toHaveBeenCalled();
     expect(screen.queryByText('Account')).not.toBeOnTheScreen();
+    await view.unmount();
+
+    // With the course library, the courses stay in it (#514).
+    mockUseStore.mockReturnValue({ ...roundStore, demoMode: false, libraryOpen: true, groups: [group] } as AppStore);
+    await render(<SettingsScreen />);
+    await user.press(screen.getByRole('button', { name: 'Erase my data' }));
+    expect(alert.mock.calls.at(-1)?.[1]).toMatch(/^Deletes every group and round .* Courses you added .* stay in Press for everyone/);
     alert.mockRestore();
   });
 
