@@ -114,6 +114,9 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   had a round on the course, it lost its tees, hole cards, greens and map instead, and the phone's
   backup stopped with an error. Now a course stays in the library, whole, whatever the phone
   holds. **Erase my data** takes your courses off your list and says that they stay in Press.
+- The privacy and account-deletion pages no longer say that deleting a course in the app removes it
+  from the server (#515). Taking a course off your list leaves it in the course library for
+  everyone, and both pages now say so. The privacy policy is effective 23 December 2026.
 
 ## [1.6.0] - 2026-11-28
 
