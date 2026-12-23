@@ -53,13 +53,17 @@ describe('deletions', () => {
 
   it("finds everything but the library's courses when the phone has been emptied (#514)", () => {
     const rows = demoRows();
-    rows.course_hole_notes.push({ course_id: rows.courses[0].id, number: 3, text: 'Mine, so it goes.' });
+    const course_id = rows.courses[0].id;
+    rows.course_hole_notes.push({ course_id, number: 3, text: 'Mine, so it goes.' });
+    rows.course_greens.push({ course_id, number: 1, middle_lat: 1, middle_lng: 2, front_lat: null, front_lng: null, back_lat: null, back_lng: null, source: 'map' });
+    rows.course_features.push({ course_id, id: 'pond', kind: 'water', hole: 1, points: [[1, 2], [1, 3], [2, 3]], holes: null, source: 'map' });
+    rows.course_versions.push({ course_id, version: 1, tees: [] });
     const all = deletions(rows, emptySnapshot());
     const library: (keyof Snapshot)[] = ['courses', 'tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'];
     for (const table of TABLES) {
       expect({ table, found: all[table].length }).toEqual({ table, found: library.includes(table) ? 0 : rows[table].length });
     }
-    expect(rows.tee_holes.length).toBeGreaterThan(0);
+    for (const table of library) expect({ table, rows: rows[table].length > 0 }).toEqual({ table, rows: true });
   });
 
   it('leaves a course the phone no longer holds whole, and still finds a tee removed from one it does (#514)', () => {
