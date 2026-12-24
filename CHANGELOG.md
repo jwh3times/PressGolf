@@ -119,10 +119,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   everyone, and both pages now say so.
 - The privacy and account-deletion pages now say what stays on the server when you remove less than
   your account (#521). A player you remove leaves your group, with their handicap, but rounds
-  already posted or abandoned keep their scores, and an outing you joined keeps the name you
-  joined with. Your hole notes on a course you take off your list stay with your account until you
-  clear them, use **Erase my data** or delete your account. What the app deletes is unchanged. The
-  privacy policy is effective 24 December 2026.
+  already posted or abandoned keep their scores, pops and junk, and if the player was you, an
+  outing you joined keeps the name you joined with. Taking a course off your list doesn't remove
+  your hole notes on it: clearing them, **Erase my data** or deleting your account does. What the
+  app deletes is unchanged. The privacy policy is effective 24 December 2026.
 
 ## [1.6.0] - 2026-11-28
 
