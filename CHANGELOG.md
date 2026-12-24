@@ -116,7 +116,13 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   holds. **Erase my data** takes your courses off your list and says that they stay in Press.
 - The privacy and account-deletion pages no longer say that deleting a course in the app removes it
   from the server (#515). Taking a course off your list leaves it in the course library for
-  everyone, and both pages now say so. The privacy policy is effective 23 December 2026.
+  everyone, and both pages now say so.
+- The privacy and account-deletion pages now say what stays on the server when you remove less than
+  your account (#521). A player you remove leaves your group, with their handicap, but rounds
+  already posted or abandoned keep their scores, and an outing you joined keeps the name you
+  joined with. Your hole notes on a course you take off your list stay with your account until you
+  clear them, use **Erase my data** or delete your account. What the app deletes is unchanged. The
+  privacy policy is effective 24 December 2026.
 
 ## [1.6.0] - 2026-11-28
 
