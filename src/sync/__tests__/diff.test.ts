@@ -281,6 +281,10 @@ describe('isEmpty', () => {
     expect(isEmpty({ ...emptySnapshot(), course_hole_notes: [{ course_id: 'theirs', number: 2, text: 'Aim left.' }] })).toBe(false);
   });
 
+  it('is false for a phone holding only an outing', () => {
+    expect(isEmpty({ ...emptySnapshot(), outings: demoRows().outings.slice(0, 1) })).toBe(false);
+  });
+
   it('is false for a phone holding only a course', () => {
     const snapshot = emptySnapshot();
     snapshot.courses.push({ id: 'c', name: 'Pine Hollow', created_at: 1, lat: null, lng: null });

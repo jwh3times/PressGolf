@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { withNote } from '../../domain/course-map';
 import { KEYS } from '../diff';
-import { TABLES, toRows, type Documents, type Snapshot } from '../rows';
+import { emptySnapshot, TABLES, toRows, type Documents, type Snapshot } from '../rows';
 import { getSupabase, requireUserId } from '../supabase';
-import { useDataSync } from '../useDataSync';
+import { adoptedSeason, useDataSync } from '../useDataSync';
 import { demoDocuments } from './fixtures';
 
 /**
@@ -121,6 +121,23 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 const notesOn = (documents: Documents, courseId: string) => documents.courses.find((course) => course.id === courseId)?.notes;
+
+describe('the season a phone with nothing on it takes', () => {
+  const course = { ...demoDocuments().courses[0], notes: [] };
+  const library = toRows({ ...NOTHING, courses: [course] });
+
+  it("has the organiser's note on a shared day's course as well as the golfer's own (#525)", () => {
+    const own = { ...emptySnapshot(), course_hole_notes: [{ course_id: course.id, ...NOTE }] };
+    const hers = { number: NOTE.number, text: 'Lay up short of the creek.' };
+    const shared = { ...library, course_hole_notes: [{ course_id: course.id, ...hers, owner_id: ANN }] };
+    expect(notesOn(adoptedSeason(own, shared), course.id)).toEqual([NOTE, { ...hers, by: ANN }]);
+  });
+
+  it("has the account's own copy of a course it added, not the library's of the same version", () => {
+    const own = { ...library, courses: library.courses.map((row) => ({ ...row, name: 'As he has it' })) };
+    expect(adoptedSeason(own, library).courses.map((c) => c.name)).toEqual(['As he has it']);
+  });
+});
 
 describe("a golfer's hole note, on a phone with nothing on it (#525)", () => {
   it.each([
