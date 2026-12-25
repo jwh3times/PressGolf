@@ -473,14 +473,15 @@ export function emptySnapshot(): Snapshot {
 
 /**
  * Every course these snapshots hold or point at: their courses, and the course
- * of each round, outing and group. What the shared pull fetches from the course
- * library, so a round on a course someone else created always has its course.
+ * of each round, outing, group and hole note. What the shared pull fetches from the
+ * course library, so a round or a note on a course someone else created always has
+ * its course. A note whose course never came would be gone with the next push (#525).
  */
 export function coursesUsed(...snapshots: Snapshot[]): string[] {
   const ids = new Set<string>();
   for (const snapshot of snapshots) {
     for (const course of snapshot.courses) ids.add(course.id);
-    for (const day of [...snapshot.rounds, ...snapshot.outings]) ids.add(day.course_id);
+    for (const on of [...snapshot.rounds, ...snapshot.outings, ...snapshot.course_hole_notes]) ids.add(on.course_id);
     for (const group of snapshot.groups) if (group.default_course_id) ids.add(group.default_course_id);
   }
   return [...ids];

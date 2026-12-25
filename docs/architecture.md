@@ -721,7 +721,10 @@ When the two Supabase public variables are present and a user is signed in,
    own rows only), the outings shared with it, and every course the phone holds or
    points at (`coursesUsed`), from the [course library](#the-course-library).
 2. A fresh local dataset adopts existing remote data; otherwise the local
-   dataset is pushed. The bag is settled on its own: a phone with no clubs takes
+   dataset is pushed. What it adopts (`adoptedSeason`) holds every course the account
+   has a hole note on, with the note, whoever added the course and even with no round
+   there: the next push would read a note left behind as cleared and delete it (#525).
+   The bag is settled on its own: a phone with no clubs takes
    the account's, rather than pruning it, and a fresh install keeps clubs typed
    before signing in when the account has none. The usual score (`bag_settings`)
    and the marks (`marks`, #296) are settled the same way, each apart from the
@@ -757,7 +760,7 @@ course's rows stays with the account that created it, which each row records as 
 `Course.createdBy`). Anyone else changes it through the server, by
 [suggestion](#suggestions). Hole notes are their author's, read only by them and the guests of the days they organise on that course (#380).
 The phone never mirrors the library: the shared pull fetches the courses it holds or
-its rounds, outings and groups point at (`coursesUsed`), and `mergeShared` takes the
+its rounds, outings, groups and hole notes point at (`coursesUsed`), and `mergeShared` takes the
 server's copy of each one someone else created, so its creator's change reaches every
 phone that holds it. The courses this account created stay as the phone has them,
 unless the server's copy is on a newer version. A phone's edit to someone else's

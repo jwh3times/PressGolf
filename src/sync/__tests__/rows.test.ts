@@ -345,8 +345,9 @@ describe('coursesUsed', () => {
     rows.groups.push({ ...rows.groups[0], id: 'g-none', default_course_id: null });
     const other = emptySnapshot();
     other.outings.push({ ...rows.outings[0], course_id: 'outing-course' });
+    other.course_hole_notes.push({ course_id: 'noted', number: 2, text: 'Aim left.' });
     const used = coursesUsed(rows, other);
-    expect(used).toEqual(expect.arrayContaining([...rows.courses.map((c) => c.id), 'theirs', 'their-default', 'outing-course']));
+    expect(used).toEqual(expect.arrayContaining([...rows.courses.map((c) => c.id), 'theirs', 'their-default', 'outing-course', 'noted']));
     expect(new Set(used).size).toBe(used.length);
     expect(used).not.toContain(null);
   });

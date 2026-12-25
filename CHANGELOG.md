@@ -82,7 +82,9 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   organiser's notes on the hole map, under "From the organiser" and read only, above their own,
   and the course guide reads both. Nobody else playing the course sees either. A note the
   organiser wrote that a phone already holds from an earlier version is cleared once and comes
-  back with the next sync, marked as the organiser's.
+  back with the next sync, marked as the organiser's. Signing in on a new or erased phone brings
+  back every note you've written, with its course, whoever added the course and whether or not
+  you've played a round there (#525).
 - Account deletion and scorecard reading moved to supabase-js 2.120.0 with the app (#429).
 - The app, account deletion, scorecard reading and course lookup now use supabase-js 2.120.1 (#507).
 - A maintainer's script measures how well the scorecard scan reads real cards (#403). It sends each

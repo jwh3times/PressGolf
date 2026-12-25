@@ -42,6 +42,17 @@ const heldCourses = (held: Documents): string[] => coursesUsed(toRows(held));
 /** The courses this account created: the ones it last pushed, which the shared merge leaves as the phone has them. */
 const createdCourses = (own: Snapshot | null): ReadonlySet<string> => new Set((own?.courses ?? []).map((course) => course.id));
 
+/**
+ * The season a phone with nothing on it takes: the account's own rows, with the library's
+ * courses its rounds and hole notes are on. A note on a course someone else added is in the
+ * account's rows and its course only in the shared ones, so it's put with its course here.
+ * Left behind, the next push would read it as cleared and delete it (#525).
+ */
+export function adoptedSeason(own: Snapshot, shared: Snapshot): Documents {
+  const notes = [...own.course_hole_notes, ...shared.course_hole_notes];
+  return mergeShared(fromRows(own), fromRows({ ...shared, course_hole_notes: notes }), createdCourses(own));
+}
+
 /** Whether the phone holds a course that's in neither what it pushed nor what it last pulled. */
 function holdsUnseenCourse(held: Documents, server: Snapshot, shared: Snapshot): boolean {
   const seen = new Set([...server.courses, ...shared.courses].map((course) => course.id));
@@ -163,9 +174,7 @@ export function useDataSync(options: {
     sharedHas.current = outcome.shared;
     if (outcome.status === 'adopted-remote') {
       serverHas.current = outcome.snapshot;
-      // The account's season, with the library's courses its rounds are on.
-      const season = mergeShared(fromRows(outcome.snapshot), fromRows(outcome.shared), createdCourses(outcome.snapshot));
-      adopt.current(keepingPhoneOnly(held, season));
+      adopt.current(keepingPhoneOnly(held, adoptedSeason(outcome.snapshot, outcome.shared)));
     } else {
       serverHas.current = outcome.status === 'pushed' ? outcome.own : local;
       if (outcome.status === 'pushed' && outcome.newerCourses?.length) {
