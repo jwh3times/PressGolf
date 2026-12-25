@@ -199,6 +199,23 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 > from the server, and when, is as that amendment says, and the privacy policy now says it too.
 > Neither store answer changes.
 
+> **Amended 2026-12-24:** the table above and the Deletion row in §4 give removing a player as a
+> way to delete them from the server. That is only partly so, and the privacy and
+> account-deletion pages now say what stays
+> ([#521](https://github.com/jwh3times/PressGolf/issues/521)):
+>
+> - **A removed player** (`removePlayer`, `src/store/AppStore.tsx`) leaves the group, so the
+>   next sync deletes their `players` row: name, initials, colour and handicap. A round still being
+>   played drops their scores and pops but keeps their junk. Rounds already posted or abandoned
+>   keep all three, under the player's ID. If the player was the user, an outing joined
+>   by code keeps the name sent on joining (`outing_members.display_name`).
+> - **Hole notes on a course taken off the list** stay with their author's account, since the
+>   course stays on the phone with them (`removeFromMyCourses`, `src/store/AppStore.tsx`).
+>   Clearing the note, **Erase my data** (as the first 2026-12-22 amendment describes) or deleting
+>   the account deletes them.
+>
+> What the app deletes is unchanged and nothing new is collected, so neither store answer changes.
+
 ## 2. What the third-party SDKs and services collect themselves
 
 | Party | What it says it collects | Role | Source |
