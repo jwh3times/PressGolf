@@ -5,7 +5,7 @@ import { mergeShared } from '../merge-shared';
 import { applyMoveNotices, followMoveNotices, keepingPhoneOnly } from '../move-notices';
 import { pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 import { TABLES, coursesUsed, emptySnapshot, fromRows, toRows, type Documents, type Snapshot } from '../rows';
-import { syncFailure } from '../useDataSync';
+import { adoptedSeason, syncFailure } from '../useDataSync';
 import {
   accountGone,
   currentUserId,
@@ -169,7 +169,7 @@ async function syncOnce(side: Side): Promise<Side> {
     const local = toRows(held);
     const contact = await reconcile(local);
     if (contact.status === 'adopted-remote') {
-      held = keepingPhoneOnly(held, mergeShared(fromRows(contact.snapshot), fromRows(contact.shared), createdCourses(contact.snapshot)));
+      held = keepingPhoneOnly(held, adoptedSeason(contact.snapshot, contact.shared));
       own = contact.snapshot;
     } else {
       own = contact.status === 'pushed' ? contact.own : local;
@@ -1346,8 +1346,7 @@ describe("a guest with rows of their own on a deleted organiser's group or cours
 
     const contact = await reconcile(toRows(NOTHING));
     if (contact.status !== 'adopted-remote') throw new Error(contact.status);
-    // As `useDataSync` adopts it: the season, with the library's courses its rounds are on (#378).
-    const phone = mergeShared(fromRows(contact.snapshot), fromRows(contact.shared), createdCourses(contact.snapshot));
+    const phone = adoptedSeason(contact.snapshot, contact.shared);
 
     const round = phone.rounds.find((r) => r.id === benSide.rematch.id)!;
     expect(phone.groups.map((g) => g.id)).toEqual([round.groupId]);

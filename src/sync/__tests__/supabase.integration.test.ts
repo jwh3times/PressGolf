@@ -19,6 +19,7 @@ import {
   SupabaseTransport,
 } from '../supabase';
 import type { Mutation, RemoteChanges } from '../types';
+import { adoptedSeason } from '../useDataSync';
 import { demoDocuments } from './fixtures';
 
 /**
@@ -420,6 +421,35 @@ describe('sync against a local Supabase stack', () => {
     await signUp('cal');
     const { data: seen } = await getSupabase()!.from('course_hole_notes').select('text').eq('course_id', course.id);
     expect(seen).toEqual([]);
+  });
+
+  it("brings a golfer's note on someone else's course to a fresh phone, and keeps it through the next push (#525)", async () => {
+    await signUp('ann');
+    const season = await pushSeason('fresh');
+    const course = season.courses.find((c) => c.notes.length > 0)!;
+
+    // Ben takes her course from the library and notes a hole of it. He has a group, and no round there.
+    await signUp('ben');
+    const [taken] = fromRows(await pullLibraryCourses([course.id])).courses;
+    const note = { number: 3, text: 'Lay up short of the creek.' };
+    const group = { ...demoDocuments(`${RUN}freshben`).groups[0], defaultCourseId: null };
+    const phone: Documents = { groups: [group], courses: [{ ...taken, notes: [note] }], rounds: [], outings: [], clubs: [], marks: [] };
+    expect(await reconcile(toRows(phone))).toMatchObject({ status: 'pushed' });
+
+    const nothing: Documents = { groups: [], courses: [], rounds: [], outings: [], clubs: [], marks: [] };
+    const contact = await reconcile(toRows(nothing));
+    if (contact.status !== 'adopted-remote') throw new Error(contact.status);
+    const fresh = adoptedSeason(contact.snapshot, contact.shared);
+    expect(fresh.courses.map((c) => [c.id, c.notes])).toEqual([[course.id, [note]]]);
+
+    const renamed = { ...fresh, groups: fresh.groups.map((g) => ({ ...g, name: 'Renamed' })) };
+    const own = await pushChanges(toRows(renamed), contact.snapshot, contact.shared);
+    expect((await pullSnapshot()).course_hole_notes).toEqual([{ course_id: course.id, ...note }]);
+
+    // Erasing his data still takes it off the server, and leaves her course.
+    await pushChanges(toRows(nothing), own, contact.shared);
+    expect((await pullSnapshot()).course_hole_notes).toEqual([]);
+    expect(fromRows(await pullLibraryCourses([course.id])).courses).toHaveLength(1);
   });
 
   it("lets a guest push after joining: the guest's score goes up, the organiser's rows stay hers", async () => {

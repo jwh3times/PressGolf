@@ -187,8 +187,8 @@ As of October 2026:
   ([#383](https://github.com/jwh3times/PressGolf/issues/383)) needs signal and
   an account; the demo and a build with no server type their courses in, on the
   phone only. The list of the golfer's courses is kept on the phone, not with the
-  account: a course added and not yet played isn't on it on another phone or
-  after a reinstall, and one taken off it still shows on another phone
+  account: a course added, with no round or hole note on it yet, isn't on it on
+  another phone or after a reinstall, and one taken off it can still show there
   ([#398](https://github.com/jwh3times/PressGolf/issues/398)). That a new course
   has a location is checked by the phone, not the server, and picking it on a map
   works on phones only. A phone on an older build, erased or not yet
