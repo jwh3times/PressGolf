@@ -718,8 +718,8 @@ When the two Supabase public variables are present and a user is signed in,
    them ([below](#deleting-an-account)). If either read fails, sync reports an error
    like any other, and the phone carries on.
 1. On first contact, it pulls the signed-in account's 26 snapshot tables (its
-   own rows only), the outings shared with it, and every course the phone holds or
-   points at (`coursesUsed`), from the [course library](#the-course-library).
+   own rows only), the outings shared with it, and every course the phone or those
+   rows hold or point at (`coursesUsed`), from the [course library](#the-course-library).
 2. A fresh local dataset adopts existing remote data; otherwise the local
    dataset is pushed. What it adopts (`adoptedSeason`) holds every course the account
    has a hole note on, with the note, whoever added the course and even with no round
@@ -745,8 +745,9 @@ When the two Supabase public variables are present and a user is signed in,
    last known remote snapshot go up (`changedRows`), so an edit sends one
    score, not the season.
 4. Rows deleted locally are pruned child-first after comparison with the last
-   known remote snapshot, except a course the phone doesn't hold and what hangs
-   from it ([below](#searching-the-library)).
+   known remote snapshot, except a course the phone doesn't hold and what belongs
+   to it ([below](#searching-the-library)). A hole note is its author's, not the
+   course's, so it's pruned like any other row.
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
    nothing merges it. A timer that fires while another sync is in flight tries again
