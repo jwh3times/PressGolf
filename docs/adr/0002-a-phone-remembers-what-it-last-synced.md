@@ -46,8 +46,12 @@ other item is a group's, outing's or bag's own row: a player, a club, a hole not
   update, so testers with two phones update both before opening it.
 - A phone with no record, as on its first sync after updating, deletes nothing on either side. Its
   copy wins where the two differ, except that a blank never replaces a score.
-- An account that comes back with no groups, courses, rounds, outings or hole notes removes
-  nothing from a phone, and that phone sends its copy back up. So **Erase my data** on one phone
-  doesn't empty another; what it should do is #517's to decide.
+- An account that comes back with no groups, rounds, outings or hole notes removes nothing from a
+  phone, and that phone sends its copy back up. Courses don't count, because **Erase my data**
+  leaves the ones the account added in the library (#514). So erasing on one phone doesn't empty
+  another; what it should do is #517's to decide.
 - The app's saved data roughly doubles, by about 1.3 KB a round.
-- Cards shared between accounts, and the course library, keep their own rules.
+- Cards shared between accounts keep their own rules. So does the course library: the newest version
+  of a course wins, and a course never leaves it because a phone lacks it. Within one version, the
+  greens, hole maps and names of a course the account added are compared with the record like
+  anything else, since changing them doesn't make a new version.
