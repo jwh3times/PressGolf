@@ -55,7 +55,7 @@ import { deleteAccount as deleteAccountRemote, isSupabaseConfigured } from '../s
 import { useDataSync, type SyncState } from '../sync/useDataSync';
 import { followRemovals, type CourseRemoval } from '../sync/course-removals';
 import type { LastSynced } from '../sync/last-synced';
-import type { Documents, SeenCells } from '../sync/rows';
+import { emptySnapshot, type Documents, type SeenCells } from '../sync/rows';
 import { clearDataset, loadDataset, loadScanNoticeSeen, loadSettings, saveDataset, saveScanNoticeSeen, saveSettings } from './persistence';
 
 interface Dataset {
@@ -786,7 +786,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           seenCells: null,
           hiddenCourses: offList,
           // Kept for this session, to take the data off the server, but no longer saved.
-          lastSynced: prev.lastSynced && { ...prev.lastSynced, erased: true },
+          // Marked even with no record yet: a first sync may be running.
+          lastSynced: { ...(prev.lastSynced ?? { account: '', has: emptySnapshot() }), erased: true },
         }));
       }
     };

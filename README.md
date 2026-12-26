@@ -188,7 +188,8 @@ As of October 2026:
   before opening either:** one still on v1.6.0 or earlier deletes whatever it lacks from
   the account, and an updated phone then removes it too. The first sync after updating
   deletes nothing, but where the two phones differ the one syncing keeps its own copy, so
-  a round posted on the other can reopen once. This has been checked in Jest and against
+  a round posted on the other can reopen once, and if each added a different player to the
+  same round, one is dropped from it. This has been checked in Jest and against
   a local stack, not on two phones.
 - Remote pruning after local deletion and adopting an existing season on a
   fresh physical device are covered by tests, not by a live-device pass.

@@ -22,10 +22,16 @@ import { getSupabase, requireUserId } from './supabase';
 /** PostgREST will not take an unbounded insert; big cards go up in pieces. */
 const CHUNK = 500;
 
-function chunked<T>(rows: T[]): T[][] {
-  if (rows.length <= CHUNK) return rows.length ? [rows] : [];
+/** Ids in one delete, which go in its URL. */
+const DELETE_CHUNK = 100;
+
+/** What the server deletes with everything that hangs from it. A course is too, but never goes this way. */
+const WHOLE: readonly (keyof Snapshot)[] = ['groups', 'outings', 'rounds'];
+
+function chunked<T>(rows: T[], size = CHUNK): T[][] {
+  if (rows.length <= size) return rows.length ? [rows] : [];
   const out: T[][] = [];
-  for (let i = 0; i < rows.length; i += CHUNK) out.push(rows.slice(i, i + CHUNK));
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
   return out;
 }
 
@@ -263,9 +269,26 @@ export async function pushSnapshot(
 
   let deleted = 0;
   if (options.prune) {
-    // Children before parents on the way out, which is the mirror image.
-    for (const table of [...TABLES].reverse()) {
+    // A group, outing or round goes in one request, and the server takes what hangs from it
+    // along. Row by row, a push cut short would leave a round with half its scores, which
+    // reads as an edit from another phone (#531). Hole notes go before them, since an account
+    // with none of these left looks erased, and one with only notes doesn't (`looksErased`).
+    const gone = new Set<unknown>([...options.prune.rounds, ...options.prune.outings].map((key) => key.id));
+    const first: (keyof Snapshot)[] = ['course_hole_notes', ...WHOLE];
+    for (const table of [...first, ...TABLES.filter((t) => !first.includes(t)).reverse()]) {
+      if (WHOLE.includes(table)) {
+        for (const batch of chunked(options.prune[table], DELETE_CHUNK)) {
+          const { error } = await supabase.from(table).delete().in('id', batch.map((key) => key.id as string));
+          if (error) throw new Error(`${table}: ${error.message}`);
+          deleted += batch.length;
+        }
+        continue;
+      }
       for (const key of options.prune[table]) {
+        if (gone.has(key.round_id) || gone.has(key.outing_id)) {
+          deleted += 1;
+          continue;
+        }
         let query = supabase.from(table).delete();
         for (const [column, value] of Object.entries(key)) {
           // A row the phone holds as its own names no account (#380): it's this one.

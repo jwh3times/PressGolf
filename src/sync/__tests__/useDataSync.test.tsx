@@ -42,6 +42,9 @@ const documents = {
   marks: [],
 };
 
+/** The bag with a carry changed: an edit that deletes nothing. */
+const rebagged = documents.clubs.map((club, i) => (i === 0 ? { ...club, carry: 1 } : club));
+
 function options(enabled = true) {
   return {
     enabled,
@@ -124,7 +127,7 @@ it('still pushes an edit whose timer fires during another push', async () => {
 
   let finishPush!: (rows: ReturnType<typeof toRows>) => void;
   mockPush.mockImplementationOnce(() => new Promise((resolve) => (finishPush = resolve)));
-  await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await advancePush();
   expect(mockPush).toHaveBeenCalledTimes(1);
 
@@ -164,7 +167,7 @@ it('stays off and resets server state while disabled', async () => {
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   expect(view.result.current).toMatchObject({ status: 'off', at: null, message: null });
   expect(mockReconcile).not.toHaveBeenCalled();
-  await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   expect(mockPush).not.toHaveBeenCalled();
 });
 
@@ -176,7 +179,7 @@ describe('settling, before an account is deleted', () => {
 
     let finishPush!: (rows: ReturnType<typeof toRows>) => void;
     mockPush.mockImplementationOnce(() => new Promise((resolve) => (finishPush = resolve)));
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     expect(mockPush).toHaveBeenCalledTimes(1);
 
@@ -211,7 +214,7 @@ describe('settling, before an account is deleted', () => {
     const input = options();
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
 
     await act(async () => view.result.current.settle());
     await advancePush();
@@ -236,7 +239,7 @@ describe('settling, before an account is deleted', () => {
 
     let finishPush!: (rows: ReturnType<typeof toRows>) => void;
     mockPush.mockImplementationOnce(() => new Promise((resolve) => (finishPush = resolve)));
-    const edited = { ...input, documents: { ...documents, groups: [] } };
+    const edited = { ...input, documents: { ...documents, clubs: rebagged } };
     await view.rerender(edited);
     await advancePush();
     expect(mockPush).toHaveBeenCalledTimes(1);
@@ -306,7 +309,7 @@ it.each([
   expect(view.result.current).toMatchObject({ message, at: expect.any(Number) });
 });
 
-it('debounces later changes, pushes deletions, and merges changed shared data', async () => {
+it('debounces later changes, pushes them, and merges changed shared data', async () => {
   const input = options();
   const merged = { ...documents, groups: [] };
   mockMergeShared.mockReturnValueOnce(merged);
@@ -314,7 +317,7 @@ it('debounces later changes, pushes deletions, and merges changed shared data', 
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
-  const changed = { ...documents, outings: [] };
+  const changed = { ...documents, clubs: rebagged };
   await view.rerender({ ...input, documents: changed });
   expect(mockPush).not.toHaveBeenCalled();
   await advancePush();
@@ -354,7 +357,7 @@ it('pushes against what the server holds and the last shared pull, and keeps wha
   expect(mockPush).toHaveBeenLastCalledWith(toRows(renamed), own, shared);
 
   // The next push diffs against what the last one returned, and the shared day as last pulled.
-  await view.rerender({ ...input, documents: { ...renamed, rounds: [] } });
+  await view.rerender({ ...input, documents: { ...renamed, clubs: rebagged } });
   await advancePush();
   await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(2));
   expect(mockPush.mock.calls[1][1]).toBe(afterFirst);
@@ -369,13 +372,13 @@ it("reads whose a course is before pushing one neither pull has seen, as one jus
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
   // A course the server and the last pull both hold isn't read again.
-  await view.rerender({ ...input, documents: { ...documents, rounds: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await advancePush();
   await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
   expect(mockPullShared).toHaveBeenCalledTimes(1);
 
   const added = { ...makeTestCourse(), id: 'library-course', createdBy: 'someone-else' };
-  const withIt = { ...documents, rounds: [], courses: [...documents.courses, added] };
+  const withIt = { ...documents, clubs: rebagged, courses: [...documents.courses, added] };
   const library = toRows({ groups: [], courses: [added], rounds: [], outings: [], clubs: [], marks: [] });
   mockPullShared.mockResolvedValueOnce(library);
   await view.rerender({ ...input, documents: withIt });
@@ -400,7 +403,7 @@ describe('the record it hands the store (#531)', () => {
   ])('pushes nothing until the record is back with the documents it goes with, while the store still has %s', async (_name, saved) => {
     const { input, view, given } = await withStore(saved);
     await waitFor(() => expect(input.onSynced).toHaveBeenCalledTimes(1));
-    const edited = { ...input, documents: { ...documents, rounds: [] } };
+    const edited = { ...input, documents: { ...documents, clubs: rebagged } };
     await view.rerender(edited);
     await advancePush();
     expect(mockPush).not.toHaveBeenCalled();
@@ -417,7 +420,7 @@ describe('the record it hands the store (#531)', () => {
     mockPullNotices.mockResolvedValue([{ kind: 'outing', from_id: documents.outings[0].id, to_id: null }]);
     mockReconcile.mockResolvedValueOnce(pushed(toRows(documents)));
     mockChangesAnything.mockReturnValue(true);
-    await view.rerender({ ...input, lastSynced: given(), documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, lastSynced: given(), documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(input.onSynced).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
@@ -437,7 +440,7 @@ it('does not publish an unchanged shared merge', async () => {
   const input = options();
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  await view.rerender({ ...input, documents: { ...documents, rounds: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await advancePush();
   await waitFor(() => expect(mockPullShared).toHaveBeenCalled());
   expect(input.onSharedData).not.toHaveBeenCalled();
@@ -460,7 +463,7 @@ it('reports a later push failure and retries on the next edit', async () => {
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
   mockPush.mockRejectedValueOnce(new Error('push failed'));
-  await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await advancePush();
   await waitFor(() => expect(view.result.current.status).toBe('error'));
 
@@ -490,7 +493,7 @@ describe('an account deleted on another phone (#486)', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
     mockAccountGone.mockResolvedValue(true);
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
     const pulls = mockPullRemovals.mock.calls.length;
@@ -510,7 +513,7 @@ describe('an account deleted on another phone (#486)', () => {
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPush.mockRejectedValueOnce(new Error('push failed'));
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
 
     await waitFor(() => expect(view.result.current.status).toBe('error'));
@@ -546,7 +549,7 @@ describe('an account deleted on another phone (#486)', () => {
     let answer!: (gone: boolean) => void;
     mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
     mockAccountGone.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockAccountGone).toHaveBeenCalled());
 
@@ -574,7 +577,7 @@ describe('an account deleted on another phone (#486)', () => {
 
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(mockReconcile).toHaveBeenCalledTimes(2);
-    await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
   });
@@ -585,7 +588,7 @@ it('does not push while first contact is in flight and ignores completion after 
   mockReconcile.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   const input = options();
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
-  await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await advancePush();
   expect(mockPush).not.toHaveBeenCalled();
   await view.unmount();
@@ -597,7 +600,7 @@ it('cancels a pending debounce when disabled', async () => {
   const input = options();
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  await view.rerender({ ...input, documents: { ...documents, groups: [] } });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
   await view.rerender({ ...input, enabled: false });
   await advancePush();
   expect(mockPush).not.toHaveBeenCalled();
@@ -631,7 +634,7 @@ describe('move notices, after an organiser deletes their account', () => {
     expect(input.onMoveNotices).not.toHaveBeenCalled();
 
     mockPullNotices.mockResolvedValue(gone);
-    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockReconcile).toHaveBeenCalledTimes(2));
 
@@ -650,7 +653,7 @@ describe('move notices, after an organiser deletes their account', () => {
     mockPullShared.mockClear();
 
     mockPullNotices.mockResolvedValue(gone);
-    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockReconcile).toHaveBeenCalledTimes(2));
 
@@ -662,7 +665,7 @@ describe('move notices, after an organiser deletes their account', () => {
 
     // Moved now, so the next change is an ordinary push.
     mockPullNotices.mockResolvedValue([]);
-    await view.rerender({ ...input, documents: { ...documents, clubs: [], groups: [...documents.groups] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged, groups: [...documents.groups] } });
     await advancePush();
     await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
     expect(mockReconcile).toHaveBeenCalledTimes(2);
@@ -674,7 +677,7 @@ describe('move notices, after an organiser deletes their account', () => {
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPullShared.mockClear();
-    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
@@ -720,12 +723,12 @@ describe('move notices, after an organiser deletes their account', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     mockPullNotices.mockRejectedValueOnce(new Error('move_notices: no signal'));
-    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(view.result.current.status).toBe('error'));
     expect(mockPush).not.toHaveBeenCalled();
 
-    await view.rerender({ ...input, documents: { ...documents, clubs: [], groups: [...documents.groups] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged, groups: [...documents.groups] } });
     await advancePush();
     await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
@@ -770,7 +773,7 @@ describe('move notices, after an organiser deletes their account', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     mockPullNotices.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-    const edited = { ...input, documents: { ...documents, clubs: [] } };
+    const edited = { ...input, documents: { ...documents, clubs: rebagged } };
     await view.rerender(edited);
     await advancePush();
     await view.rerender({ ...edited, enabled: false });
@@ -810,7 +813,7 @@ describe('courses the admin removed (#382)', () => {
 
     mockPullRemovals.mockResolvedValue(merged);
     mockPullLibrary.mockResolvedValue(library);
-    await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
     await advancePush();
     await waitFor(() => expect(mockReconcile).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));

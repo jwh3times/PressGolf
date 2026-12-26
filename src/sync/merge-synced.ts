@@ -215,11 +215,14 @@ export function mergeSynced({ record, mine, theirs, seen = null, sharedRounds = 
   const played: [Units, Units] = [roundsIn(mine), roundsIn(theirs)];
   const rounds: [Units, Units, Units] = [withSeen(roundsIn(base), seen, played), ...played];
   const marksBefore = new Map(base.marks.map((mark) => [mark.id, mark]));
-  const addedMarks = (side: Snapshot) => side.marks.filter((mark) => canonical(marksBefore.get(mark.id)) !== canonical(mark));
+  const changedMarks = (side: Snapshot) => side.marks.filter((mark) => canonical(marksBefore.get(mark.id)) !== canonical(mark));
   const keptRounds = settleUnits(
     rounds,
     (id, was, here, there) => {
       const out = settleAll(was, here, there);
+      // With no record, a player only the account's set-up has may have been added on the other phone.
+      const [mineIn, theirsIn] = [playing(here), new Set(playing(there))];
+      if (!was && theirsIn.size > mineIn.length && mineIn.every((player) => theirsIn.has(player))) out.set('setup', there.get('setup')!);
       for (const table of ['scores', 'junk'] as const) {
         for (const name of new Set([...here.keys(), ...there.keys()])) {
           if (!name.startsWith(`${table}|`)) continue;
@@ -237,7 +240,7 @@ export function mergeSynced({ record, mine, theirs, seen = null, sharedRounds = 
       for (const [name, piece] of out) if (name.startsWith('scores|') && !players.has(piece[0].row.player_id as string)) out.delete(name);
       return out;
     },
-    (id, was, is, side) => changed(was, is) || addedMarks(side).some((mark) => mark.round_id === id),
+    (id, was, is, side) => changed(was, is) || changedMarks(side).some((mark) => mark.round_id === id),
   );
 
   // The outings. One that's kept needs the rest of its day to settle.
@@ -325,7 +328,7 @@ export function mergeSynced({ record, mine, theirs, seen = null, sharedRounds = 
   // A club comes back for a shot tracked with it since.
   const clubs = loose('clubs');
   for (const side of [mine, theirs]) {
-    const hitSince = new Set(addedMarks(side).map((mark) => mark.club_id));
+    const hitSince = new Set(changedMarks(side).map((mark) => mark.club_id));
     for (const club of side.clubs) if (hitSince.has(club.id)) clubs.set(nameOf('clubs', { ...club }), clubs.get(nameOf('clubs', { ...club })) ?? [{ table: 'clubs', row: { ...club } }]);
   }
   const bag = (side: Snapshot) => [...side.clubs].sort((a, b) => a.position - b.position).map((club) => nameOf('clubs', { ...club }));

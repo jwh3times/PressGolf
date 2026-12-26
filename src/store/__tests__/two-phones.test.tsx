@@ -106,6 +106,32 @@ async function offline(phone: Phone, change: () => void) {
   mockServer.goOnline();
 }
 
+/** Does something on phone A, which has been open since before B did its part. */
+async function onOpenA(partOnB: () => Promise<void>, change: () => void) {
+  const before = mockServer.copy();
+  await partOnB();
+  const after = mockServer.copy();
+  mockServer.restore(before);
+  await start('A');
+  await wait(10_000);
+  mockServer.restore(after);
+  await act(async () => change());
+  await wait(10_000);
+  syncedByNow();
+  await close('A');
+}
+
+/** Does something on this phone and closes it once the sync has failed, with every write to `table` refused. */
+async function cutShort(phone: Phone, table: string, change: () => void) {
+  await start(phone);
+  await wait(10_000);
+  mockServer.goOffline((asked, writing) => writing && asked === table);
+  await act(async () => change());
+  await wait(10_000);
+  await close(phone);
+  mockServer.goOnline();
+}
+
 /** What a phone holds, read without letting it sync. */
 async function look<T>(phone: Phone, read: (store: AppStore) => T): Promise<T> {
   mockServer.goOffline();
@@ -140,6 +166,7 @@ function rewrite(phone: Phone, change: (blob: Record<string, unknown>) => void) 
 }
 
 const ids = (items: { id?: unknown }[]) => items.map((item) => item.id as string).sort();
+const carries = (s: AppStore) => Object.fromEntries(s.clubs.map((c) => [c.name, c.carry]));
 const roundsOnServer = () => ids(mockServer.rows('rounds'));
 
 let course: Course;
@@ -793,8 +820,6 @@ describe('groups, players and outings', () => {
 });
 
 describe('the bag, notes and courses', () => {
-  const carries = (s: AppStore) => Object.fromEntries(s.clubs.map((c) => [c.name, c.carry]));
-
   it('keep a club added on one phone, a carry changed on the other, and a club removed', async () => {
     await on('A', () => {
       store.addClub('Driver');
@@ -1001,6 +1026,21 @@ describe('updating, accounts and erasing', () => {
     for (const round of await both(roundOf(live.id))) expect([round?.scores[ann][0], round?.scores[ben][0]]).toEqual([4, 6]);
   });
 
+  it('keep a player the other phone added to a live round, and their score, at the first sync after updating', async () => {
+    const dee = group.players[3].id;
+    const live = newRound(group.players.slice(0, 3).map((p) => p.id));
+    await on('A', () => store.startRound(live));
+    await on('B', () => store.setActiveRound(live.id));
+    await on('A', () => {
+      store.setRoundPlayers(group.players.map((p) => p.id));
+      store.setScore(dee, 0, 5);
+    });
+    rewrite('B', (blob) => delete blob.lastSynced);
+    await on('B');
+    await on('A');
+    expect((await both(roundOf(live.id))).map((r) => [r?.playerIds.length, r?.scores[dee]?.[0]])).toEqual([[4, 5], [4, 5]]);
+  });
+
   it("don't delete another account's data because of what the first one had", async () => {
     // Everything Ann had is deleted with no signal, then Bob signs in on her phone. His
     // account has just what hers had, so her record would read all of it as deleted here.
@@ -1089,7 +1129,116 @@ describe('updating, accounts and erasing', () => {
   });
 });
 
+/** Every table a deleted round or group has rows in, and the ones an erase empties besides. */
+const EMPTIED = ['scores', 'round_players', 'round_games', 'rounds', 'players', 'groups'];
+
+describe('a sync cut short', () => {
+  it.each(EMPTIED)('at %s never brings back a deleted round without its scores, nor a deleted group without its players', async (table) => {
+    await on('A', () => store.createGroup('Sunday Cats'));
+    const other = newRound();
+    await on('A', () => {
+      store.startRound(other);
+      store.setScore(other.playerIds[0], 0, 4);
+      store.completeRound(other.id);
+    });
+    await on('B');
+
+    await cutShort('A', table, () => store.deleteRound(other.id));
+    await on('A');
+    expect(await look('A', (s) => ids(s.rounds))).toEqual([first.id]);
+
+    await cutShort('A', table, () => store.deleteGroup(group.id));
+    await on('A');
+    await on('B');
+    expect(roundsOnServer()).toEqual([]);
+    expect(await both((s) => s.groups.map((g) => g.name))).toEqual([['Sunday Cats'], ['Sunday Cats']]);
+  });
+
+  it.each([...EMPTIED, 'course_hole_notes', 'clubs', 'marks'])("at %s while erasing takes no round, score or club from the other phone", async (table) => {
+    await on('A', () => {
+      store.addClub('Driver');
+      store.setNote(course.id, 1, 'Aim left.');
+      store.setActiveRound(first.id);
+      store.setScore(first.playerIds[0], 0, 4);
+    });
+    await on('B');
+    await cutShort('A', table, () => store.eraseLiveData());
+    await on('B');
+    expect(await look('B', (s) => [ids(s.rounds), roundOf(first.id)(s)?.scores[first.playerIds[0]][0], playersOf(s).length, s.clubs.length])).toEqual([[first.id], 4, 4, 1]);
+  });
+});
+
+describe('a phone left open', () => {
+  it('keeps a round the other played since, and its group, when it deletes the group', async () => {
+    await on('A', () => store.createGroup('Sunday Cats'));
+    await on('B');
+    const since = newRound();
+    const partOnB = () => on('B', () => {
+      store.startRound(since);
+      store.completeRound(since.id);
+    });
+    await onOpenA(partOnB, () => store.deleteGroup(group.id));
+    await on('B');
+    expect(roundsOnServer()).toEqual([since.id]);
+    expect(await both((s) => [ids(s.rounds), s.groups.length])).toEqual([
+      [[since.id], 2],
+      [[since.id], 2],
+    ]);
+  });
+
+  it('keeps a round it deletes that the other has scored in since', async () => {
+    const live = await liveOnBoth();
+    await onOpenA(() => on('B', () => store.setScore(live.playerIds[0], 0, 4)), () => store.deleteRound(live.id));
+    await on('B');
+    expect((await both(roundOf(live.id))).map((r) => r?.scores[live.playerIds[0]][0])).toEqual([4, 4]);
+  });
+
+  it('keeps a club and a note it takes away that the other has changed since', async () => {
+    await on('A', () => {
+      store.addClub('7 iron');
+      store.setNote(course.id, 1, 'Aim left.');
+    });
+    await on('B');
+    const partOnB = () => on('B', () => {
+      store.setCarry(store.clubs[0].id, 155);
+      store.setNote(course.id, 1, 'Aim right.');
+    });
+    await onOpenA(partOnB, () => {
+      store.removeClub(store.clubs[0].id);
+      store.setNote(course.id, 1, '');
+    });
+    await on('B');
+    const kept = [{ '7 iron': 155 }, ['Aim right.']];
+    expect(await both((s) => [carries(s), s.courses[0].notes.map((n) => n.text)])).toEqual([kept, kept]);
+  });
+
+  it('still takes everything off the account when it erases, whatever the other did since', async () => {
+    const since = newRound();
+    await onOpenA(() => on('B', () => store.startRound(since)), () => store.eraseLiveData());
+    expect(roundsOnServer()).toEqual([]);
+  });
+});
+
 describe('while the first sync runs', () => {
+  it('leaves the phone and the account erased when it has only just updated, and has no record', async () => {
+    const posted = newRound();
+    await on('A', () => {
+      store.startRound(posted);
+      store.completeRound(posted.id);
+    });
+    rewrite('B', (blob) => delete blob.lastSynced);
+    const release = mockServer.hold();
+    await start('B');
+    await wait(1000);
+    await act(async () => store.eraseLiveData());
+    release();
+    await wait(10_000);
+    syncedByNow();
+    expect([store.groups, store.rounds, roundsOnServer(), mockServer.rows('groups')]).toEqual([[], [], [], []]);
+    await close('B');
+  });
+
+
   it('keeps a score entered meanwhile, beside what the sync brings', async () => {
     const live = await liveOnBoth();
     const [ann, ben] = live.playerIds;

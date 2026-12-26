@@ -761,7 +761,9 @@ phones, so at first contact something the account has and the phone lacks was ei
 deleted here or never here. `lastSynced` (`src/sync/last-synced.ts`) tells them apart. It's
 the account's own rows as the last sync left them, and whose they are, saved as documents
 in the dataset's one blob, and it moves in the same store update as the documents it goes
-with. While the app runs, later pushes diff against it too.
+with. While the app runs, later pushes diff against it too. One that deletes a group, player,
+outing, round, club, note or mark goes through first contact instead, since the other phone may
+have changed it since (`deletesAnItem`); erasing doesn't, as it means all of it.
 
 `mergeSynced` (`src/sync/merge-synced.ts`) compares the record, the phone and the account
 item by item. A change made on one side stays, a deletion included; if both sides changed
@@ -773,11 +775,15 @@ item by item, over whatever the golfer has done since it was read (`carryingEdit
 
 - With no record, as on the first sync after updating or for another account, nothing is
   deleted on either side. The phone's copy wins, except that a blank box never replaces a
-  score.
+  score, and a live round takes the account's set-up when that has every player the phone's
+  has and more. If each phone added a different player to one round, this phone's set-up
+  wins, and the other player's scores in it go.
 - An account with no groups, rounds, outings or hole notes looks erased, so nothing leaves
   the phone and its copy goes back up. One emptied an item at a time looks the same.
 - A course is brought down only when something on the phone needs it, and never leaves the
   library because a phone lacks it.
+- A group, outing or round is deleted in one request, and the server's cascades take its rows,
+  so a push cut short never leaves a round without its scores, which would read as an edit.
 - Erasing the phone's data stops the record being saved, but the running session keeps it
   to take that data off the server.
 

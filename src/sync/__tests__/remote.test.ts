@@ -352,7 +352,7 @@ describe('pushSnapshot', () => {
     await expect(pushSnapshot(snapshotWithGroup())).rejects.toThrow('groups: write failed');
   });
 
-  it('prunes children before parents, counts deletions, and reports failures', async () => {
+  it('prunes a round whole, counts deletions, and reports failures', async () => {
     const builders: ReturnType<typeof query>[] = [];
     mockGetSupabase.mockReturnValue({
       from: jest.fn(() => {
@@ -363,10 +363,15 @@ describe('pushSnapshot', () => {
     } as never);
     const prune = Object.fromEntries(TABLES.map((table) => [table, []])) as unknown as Record<keyof Snapshot, Record<string, unknown>[]>;
     prune.groups = [{ id: 'g1' }];
-    prune.scores = [{ round_id: 'r1', player_id: 'p1', hole: 0 }];
-    await expect(pushSnapshot(emptySnapshot(), { prune })).resolves.toEqual({ upserted: 0, deleted: 2 });
-    expect(builders[0].delete).toHaveBeenCalled();
-    expect(builders[0].eq).toHaveBeenCalledTimes(3);
+    prune.rounds = [{ id: 'gone' }, { id: 'too' }];
+    prune.scores = [{ round_id: 'r1', player_id: 'p1', hole: 0 }, { round_id: 'gone', player_id: 'p1', hole: 0 }];
+    await expect(pushSnapshot(emptySnapshot(), { prune })).resolves.toEqual({ upserted: 0, deleted: 5 });
+    // A group or round in one request, which takes its rows with it; a box on its own by its key.
+    expect(builders.map((builder) => [builder.delete.mock.calls.length, builder.in.mock.calls, builder.eq.mock.calls.length])).toEqual([
+      [1, [['id', ['g1']]], 0],
+      [1, [['id', ['gone', 'too']]], 0],
+      [1, [], 3],
+    ]);
 
     const failed = query();
     failed.delete.mockImplementation(() => {
@@ -374,6 +379,9 @@ describe('pushSnapshot', () => {
       return failed;
     });
     mockGetSupabase.mockReturnValue({ from: jest.fn(() => failed) } as never);
+    await expect(pushSnapshot(emptySnapshot(), { prune })).rejects.toThrow('groups: delete failed');
+    prune.groups = [];
+    prune.rounds = [];
     await expect(pushSnapshot(emptySnapshot(), { prune })).rejects.toThrow('scores: delete failed');
   });
 

@@ -22,9 +22,10 @@ At first sync, per item:
 | Changed on both | The phone that syncs last wins |
 | Deleted on one phone, changed on the other | It's kept, with whatever it needs, as a round its group and players |
 
-Scores and junk are compared box by box. A round's set-up (its players, games, stakes, sides and
-presses) is one item, because mixing two phones' sides could put a player on both teams. Every
-other item is a group's, outing's or bag's own row: a player, a club, a hole note, a mark.
+Scores, junk and Wolf picks are compared box by box. A round's set-up (its players, games, stakes,
+sides and presses) is one item, because mixing two phones' sides could put a player on both teams,
+and whether it's posted is another. An outing with its field and pots is one item. So is each
+player, club, hole note and mark, and on a course its tees together, each green and each hazard.
 
 ## Considered options
 
@@ -50,7 +51,10 @@ other item is a group's, outing's or bag's own row: a player, a club, a hole not
   phone, and that phone sends its copy back up. Courses don't count, because **Erase my data**
   leaves the ones the account added in the library (#514). So erasing on one phone doesn't empty
   another; what it should do is #517's to decide.
-- The app's saved data roughly doubles, by about 1.3 KB a round.
+- A phone that stays open checks the account before it deletes something, because the other phone
+  may have changed it since. A round or group is deleted in one step, so that a sync cut short
+  can't leave half of one, which would look like an edit.
+- The app's saved data roughly doubles, by about 1.3 KB a round (measured December 2026).
 - Cards shared between accounts keep their own rules. So does the course library: the newest version
   of a course wins, and a course never leaves it because a phone lacks it. Within one version, the
   greens, hole maps and names of a course the account added are compared with the record like

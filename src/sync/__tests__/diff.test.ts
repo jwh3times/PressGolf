@@ -1,5 +1,6 @@
 import { buildDemoDataset } from '../../demo/seed';
 import { changedRows, countDeletions, deletions, GUEST_WRITES, identify, isEmpty, KEYS, splitByOwner } from '../diff';
+import { mergeSynced } from '../merge-synced';
 import { emptySnapshot, toRows, TABLES, type Documents, type Snapshot } from '../rows';
 
 function demoRows(): Snapshot {
@@ -42,6 +43,16 @@ describe('identify', () => {
     expect(identify('scores', { round_id: 'r', player_id: 'p', hole: 4, strokes: 4 })).toBe(
       identify('scores', { round_id: 'r', player_id: 'p', hole: 4, strokes: 9 }),
     );
+  });
+});
+
+describe('putting a phone and its account together', () => {
+  it.each(['mine', 'theirs'] as const)("keeps a row of every table that only `%s` has", (side) => {
+    // Every column any table is named or held by, so the row belongs to the parent of the same id.
+    const row = { id: 'x', group_id: 'x', course_id: 'x', tee_id: 'x', outing_id: 'x', round_id: 'x', player_id: 'x', club_id: 'x', hole: 0, number: 1, version: 1, slot: 0, key: 'k', kind: 'k' };
+    const rows = Object.fromEntries(TABLES.map((table) => [table, [{ ...row }]])) as unknown as Snapshot;
+    const out = mergeSynced({ record: null, mine: emptySnapshot(), theirs: emptySnapshot(), [side]: rows });
+    expect(TABLES.filter((table) => out[table].length !== 1)).toEqual([]);
   });
 });
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Course } from '../domain/types';
 import { followRemovals, type CourseRemoval } from './course-removals';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
+import { deletesAnItem } from './diff';
 import type { LastSynced } from './last-synced';
 import { changesAnything, mergeShared } from './merge-shared';
 import { carryingEdits, withRows } from './merge-synced';
@@ -209,9 +210,9 @@ export function useDataSync(options: {
     return has;
   }, [keep]);
 
-  // First contact: pull, and either adopt what is there or send ours up.
-  // Signing out or switching to demo data drops the belief about the server,
-  // so the next sign-in starts with a pull rather than a blind push.
+  // First contact, when the app starts or someone signs in. Signing out or switching to demo
+  // data ends it, so the next sign-in starts with a pull and not a blind push. The record
+  // stays, for that pull to be compared with.
   useEffect(() => {
     if (!enabled) {
       handedOver.current = null;
@@ -275,7 +276,10 @@ export function useDataSync(options: {
           if (!read) return;
           const { held, notices, taken, removals, library } = read;
           let has: Snapshot | null;
-          if (held === documents) {
+          // The account's other phone may have scored in what this one just deleted, or played
+          // a round with it, and only first contact looks. Erasing means all of it, so it doesn't.
+          const looksFirst = held !== documents || (!began.erased && deletesAnItem(server, toRows(held)));
+          if (!looksFirst) {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
             if (holdsUnseenCourse(held, server, sharedHas.current)) {
@@ -289,8 +293,8 @@ export function useDataSync(options: {
             if (!stillOn()) return;
             keep(began, began.account, has);
           } else {
-            // Every id it last pushed has moved, so a diff would read each cell as changed
-            // and send a blank over a score it hasn't seen. First contact knows better.
+            // With move notices, every id it last pushed has moved, so a diff would read each cell
+            // as changed and send a blank over a score it hasn't seen. First contact knows better.
             has = await contact(held, began, stillOn);
             if (!has) return;
           }
@@ -300,7 +304,7 @@ export function useDataSync(options: {
           if (session.current !== started) return;
           // What first contact brought isn't rendered yet, so a merge into `latest` would drop
           // it, and the next push would read that as deleted here. That push merges instead.
-          if (held !== documents && record.current?.has !== has) {
+          if (looksFirst && record.current?.has !== has) {
             setState({ status: 'synced', at: Date.now(), message: null });
             return;
           }

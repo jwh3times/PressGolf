@@ -46,6 +46,15 @@ export class MemoryServer {
     this.tables.set(table, rows);
   }
 
+  /** Everything it holds now, for `restore` to put back. */
+  copy(): Map<string, Row[]> {
+    return structuredClone(this.tables);
+  }
+
+  restore(tables: Map<string, Row[]>): void {
+    this.tables = structuredClone(tables);
+  }
+
   reset(): void {
     this.tables.clear();
     this.refused = null;
