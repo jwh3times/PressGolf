@@ -9,6 +9,7 @@ import { trackedShots } from '../../domain/tracked-shots';
 import type { Mark, Round } from '../../domain/types';
 import { deleteAccount, isSupabaseConfigured } from '../../sync/supabase';
 import { editCourse, isAdmin as readIsAdmin } from '../../sync/suggestions';
+import { emptySnapshot, type Documents } from '../../sync/rows';
 import { useDataSync } from '../../sync/useDataSync';
 import {
   clearDataset,
@@ -81,8 +82,13 @@ function stored(data: Dataset) {
     openRoundIds: data.openRoundIds,
     activeOutingId: data.activeOutingId,
     cardRoundId: data.cardRoundId,
+    lastSynced: null,
   };
 }
+
+/** Hands the store what a sync worked out, as first contact does. */
+const takes = (documents: Partial<Documents>) =>
+  mockUseDataSync.mock.calls.at(-1)?.[0].onSynced({ account: 'ann', has: emptySnapshot() }, (now) => ({ ...now, ...documents }));
 
 async function mount(data: Dataset = buildDemoDataset(1_750_000_000_000), demoMode = true) {
   mockLoadSettings.mockResolvedValueOnce({
@@ -638,7 +644,7 @@ describe('AppStoreProvider', () => {
 
     const syncOptions = mockUseDataSync.mock.calls.at(-1)?.[0];
     const replacement = { groups: [], courses: [], rounds: [], outings: [], clubs: [], marks: [] };
-    await change(() => syncOptions?.onAdoptRemote(replacement));
+    await change(() => takes(replacement));
     expect(store.groups).toEqual([]);
     await change(() => syncOptions?.onSharedData({ ...replacement, groups: data.groups }));
     expect(store.groups).toEqual(data.groups);
@@ -1465,7 +1471,7 @@ describe('AppStoreProvider', () => {
       expect(syncOptions()?.documents.marks).toBe(store.marks);
 
       const accounts: Mark = { id: 'm-account', roundId: live, hole: 2, position: FAIRWAY, accuracy: 6, at: 1, kind: 'green', clubId: null };
-      await change(() => syncOptions()?.onAdoptRemote({ marks: [accounts] }));
+      await change(() => takes({ marks: [accounts] }));
       expect(store.marks).toEqual([accounts]);
 
       const documents = syncOptions()!.documents;
@@ -1657,7 +1663,7 @@ describe('AppStoreProvider', () => {
     expect(store.usualScore).toBe('100s');
     expect(mockUseDataSync.mock.calls.at(-1)?.[0].documents.usualScore).toBe('100s');
     await waitFor(() => expect(mockSaveDataset).toHaveBeenLastCalledWith(true, expect.objectContaining({ usualScore: '100s' })));
-    await change(() => mockUseDataSync.mock.calls.at(-1)?.[0].onAdoptRemote({ usualScore: '70s' }));
+    await change(() => takes({ usualScore: '70s' }));
     expect(store.usualScore).toBe('70s');
   });
 
@@ -1709,7 +1715,7 @@ describe('AppStoreProvider', () => {
     const syncOptions = mockUseDataSync.mock.calls.at(-1)?.[0];
     expect(syncOptions?.documents.clubs).toBe(store.clubs);
     const clubs = [{ id: 'k1', name: 'Driver', carry: 250 }];
-    await change(() => syncOptions?.onAdoptRemote({ clubs }));
+    await change(() => takes({ clubs }));
     expect(store.clubs).toEqual(clubs);
     expect(store.groups).toBe(groups);
   });

@@ -3,8 +3,10 @@ import { withNote } from '../../domain/course-map';
 import { withScoringChange } from '../../domain/course-version';
 import { makeCourse } from '../../domain/factory';
 import { followRemovals } from '../course-removals';
+import { fromStored, toStored } from '../last-synced';
 import { deleteLibraryCourse, fetchLibraryCourse, mergeLibraryCourses, searchLibrary } from '../library';
 import { mergeShared } from '../merge-shared';
+import { withRows } from '../merge-synced';
 import { approveSuggestion, editCourse, isAdmin, mySuggestions, waitingSuggestions } from '../suggestions';
 import { pullCourseRemovals, pullLibraryCourses, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents } from '../rows';
@@ -183,7 +185,7 @@ describe('sync against a local Supabase stack', () => {
     await signInAs(ann);
     const contact = await reconcile(toRows(phone));
     if (contact.status !== 'pushed') throw new Error(contact.status);
-    expect(contact.newerCourses).toEqual([course.id]);
+    expect(contact.phone.courses.find((c) => c.id === course.id)?.version).toBe(3);
     const kept = fromRows(await pullSnapshot()).courses.find((c) => c.id === course.id)!;
     expect(kept.tees[0].slope).toBe(128);
     expect(kept.tees[0].holes[0].par).toBe(tee.holes[0].par + 1);
@@ -348,8 +350,7 @@ describe('sync against a local Supabase stack', () => {
     const outcome = await reconcile(toRows({ ...before, clubs: [] }));
     expect(outcome).toMatchObject({ status: 'pushed', deleted: 0 });
     expect(outcome.status === 'pushed' && fromRows({ ...outcome.own }).clubs).toEqual(season.clubs);
-    expect(outcome.status === 'pushed' && outcome.clubs?.length).toBe(season.clubs.length);
-    expect(outcome.status === 'pushed' && fromRows({ ...emptySnapshot(), bag_settings: outcome.bag_settings ?? [] }).usualScore).toBe(season.usualScore);
+    expect(outcome.status === 'pushed' && fromRows(outcome.phone)).toMatchObject({ clubs: season.clubs, usualScore: season.usualScore });
     expect(fromRows(await pullSnapshot()).clubs).toEqual(season.clubs);
 
     // And a change to it goes up over the one there: one row an account.
@@ -450,6 +451,41 @@ describe('sync against a local Supabase stack', () => {
     await pushChanges(toRows(nothing), own, contact.shared);
     expect((await pullSnapshot()).course_hole_notes).toEqual([]);
     expect(fromRows(await pullLibraryCourses([course.id])).courses).toHaveLength(1);
+  });
+
+  it("keeps a round posted on one phone when the account's other phone, behind, opens and deletes a different one (#531)", async () => {
+    const { id: account } = await signUp('ann');
+    const nothing: Documents = { groups: [], courses: [], rounds: [], outings: [], clubs: [], marks: [] };
+    const phoneA = demoDocuments(`${RUN}two`);
+    const setUp = await reconcile(toRows(phoneA));
+    if (setUp.status !== 'pushed') throw new Error(setUp.status);
+    const arrived = await reconcile(toRows(nothing));
+    if (arrived.status !== 'adopted-remote') throw new Error(arrived.status);
+    const phoneB = adoptedSeason(arrived.snapshot, arrived.shared);
+    // Saved and loaded, as it is when Press is closed and opened again.
+    const record = fromStored(JSON.parse(JSON.stringify(toStored({ account, has: arrived.snapshot }))));
+
+    // A phone that's in step has nothing to send, delete or change.
+    const inStep = await reconcile(toRows(phoneB), null, record);
+    expect(inStep).toMatchObject({ status: 'pushed', upserted: 0, deleted: 0 });
+
+    const [goneFromA, goneFromB, played] = phoneA.rounds.filter((r) => r.outingId === null && r.status === 'completed');
+    const posted = { ...played, id: `${RUN}two-posted`, presses: [] };
+    const without = (documents: Documents, id: string): Documents => ({
+      ...documents,
+      rounds: documents.rounds.filter((r) => r.id !== id),
+      marks: documents.marks.filter((m) => m.roundId !== id),
+    });
+    const afterA = without({ ...phoneA, rounds: [...phoneA.rounds, posted] }, goneFromA.id);
+    await pushChanges(toRows(afterA), setUp.own, setUp.shared);
+
+    const behind = without(phoneB, goneFromB.id);
+    const contact = await reconcile(toRows(behind), null, record);
+    if (contact.status !== 'pushed') throw new Error(contact.status);
+
+    const expected = without(afterA, goneFromB.id);
+    expect(byId(fromRows(await pullSnapshot()))).toEqual(byId(expected));
+    expect(byId(withRows(behind, contact.phone))).toEqual(byId(expected));
   });
 
   it("lets a guest push after joining: the guest's score goes up, the organiser's rows stay hers", async () => {

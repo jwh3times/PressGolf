@@ -13,7 +13,9 @@
 import { changedRows, conflictTarget, countDeletions, deletions, GUEST_WRITES, identify, isEmpty, splitByOwner, type Deletions } from './diff';
 import type { CourseRemoval } from './course-removals';
 import type { MoveNotice } from './move-notices';
-import { cellValue, countRows, coursesUsed, emptySnapshot, sawJunk, seenValue, TABLES, type JunkRow, type ScoreRow, type SeenCells, type Snapshot } from './rows';
+import type { LastSynced } from './last-synced';
+import { mergeSynced } from './merge-synced';
+import { cellValue, countRows, coursesUsed, emptySnapshot, fromRows, sawJunk, seenValue, TABLES, toRows, type JunkRow, type ScoreRow, type SeenCells, type Snapshot } from './rows';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase, requireUserId } from './supabase';
 
@@ -295,28 +297,26 @@ function snapshotRows(snapshot: Snapshot, table: keyof Snapshot): Record<string,
   return snapshot[table] as unknown as Record<string, unknown>[];
 }
 
-/** The rows of a table the shared pull shows on this account's own rounds. */
-function onOwnRounds(shared: Snapshot, table: keyof Snapshot, ownerId: string): Record<string, unknown>[] {
-  const ownRounds = new Set(snapshotRows(shared, 'rounds').filter((round) => round.owner_id === ownerId).map((round) => round.id));
-  return snapshotRows(shared, table).filter((cell) => ownRounds.has(cell.round_id));
-}
-
 /**
  * First contact's deletions, less the cells this phone may simply not have seen.
  *
  * A guest who deletes their account leaves what they typed on this account's card
  * to this account, so those cells arrive in its own pull. A phone that was behind
  * would read them as cleared and delete them. The shared pull shows them, and they
- * reach the phone with the next merge. A cell this phone has seen was cleared here,
- * so it goes.
+ * reach the phone with the next merge. Nor may this phone have the day at all, when the
+ * golfer joined it and scored on another one. A cell this phone has seen, or had when it
+ * last synced, was cleared here, so it goes.
  */
-function keepUnseenCells(prune: Deletions, shared: Snapshot, ownerId: string, seen: SeenCells | null): Deletions {
+function keepUnseenCells(prune: Deletions, remote: Snapshot, shared: Snapshot, seen: SeenCells | null, record: Snapshot | null): Deletions {
+  const sharedRounds = new Set(shared.rounds.map((round) => round.id));
+  const ownRounds = new Set(remote.rounds.map((round) => round.id));
   const remaining = { ...prune };
   for (const table of GUEST_WRITES) {
-    const onOwnCard = new Set(onOwnRounds(shared, table, ownerId).map((cell) => identify(table, cell)));
+    const had = new Set((record ? snapshotRows(record, table) : []).map((cell) => identify(table, cell)));
+    const onSharedCard = (key: Record<string, unknown>) => sharedRounds.has(key.round_id as string) || !ownRounds.has(key.round_id as string);
     const saw = (key: Record<string, unknown>) =>
       table === 'scores' ? seenValue(seen, key as unknown as ScoreRow) !== null : sawJunk(seen, key as unknown as JunkRow);
-    remaining[table] = prune[table].filter((key) => !onOwnCard.has(identify(table, key)) || saw(key));
+    remaining[table] = prune[table].filter((key) => !onSharedCard(key) || had.has(identify(table, key)) || saw(key));
   }
   return remaining;
 }
@@ -354,43 +354,64 @@ function sendable(rows: Snapshot, held: Held): Snapshot {
   };
 }
 
-/** The tables that hang from a course, by the column naming it. A hole note doesn't: it's its author's (#380). */
-const COURSE_CHILDREN = ['tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'] as const;
+/** The tables a course is made of. A hole note isn't one: it's its author's (#380). */
+const COURSE_TABLES = ['courses', 'tees', 'tee_holes', 'course_greens', 'course_features', 'course_versions'] as const;
 
 /**
- * `local` with the server's rows for each of this account's courses the server has on
- * a newer version, as after an approved suggestion or a gap someone filled (#381): the
- * highest version wins, so the push can't put the old values back. Hands back the ids.
+ * The account's rows as this phone writes them, to compare with its own: the columns the
+ * phone knows, each with its default. The cells and notes are read straight across, since
+ * their round or course may be someone else's, and a box another account owns isn't blank.
  */
-function takeNewerCourses(local: Snapshot, remote: Snapshot): { snapshot: Snapshot; ids: string[] } {
-  const held = new Map(local.courses.map((c) => [c.id, c.version ?? 1]));
-  const ids = remote.courses.filter((c) => held.has(c.id) && (c.version ?? 1) > held.get(c.id)!).map((c) => c.id);
-  if (ids.length === 0) return { snapshot: local, ids };
-  const newer = new Set(ids);
-  const snapshot = { ...local, courses: [...local.courses.filter((c) => !newer.has(c.id)), ...remote.courses.filter((c) => newer.has(c.id))] };
-  for (const table of COURSE_CHILDREN) {
-    const rows = snapshotRows(remote, table).filter((row) => newer.has(row.course_id as string));
-    (snapshot as Record<string, unknown>)[table] = [...snapshotRows(local, table).filter((row) => !newer.has(row.course_id as string)), ...rows];
-  }
-  return { snapshot, ids };
+function asPhoneRows(remote: Snapshot): Snapshot {
+  return {
+    ...toRows(fromRows({ ...remote, scores: [], junk: [], course_hole_notes: [] })),
+    scores: remote.scores.map(({ round_id, player_id, hole, strokes, picked_up }) => ({ round_id, player_id, hole, strokes, picked_up: picked_up ?? false })),
+    junk: remote.junk.map(({ round_id, hole, player_id, kind }) => ({ round_id, hole, player_id, kind })),
+    course_hole_notes: remote.course_hole_notes.map(({ course_id, number, text }) => ({ course_id, number, text })),
+  };
 }
 
-/** Every outcome carries the shared outings for the next push to split by, reading a cell held back as unchanged. */
-export type SyncOutcome = { shared: Snapshot } & (
+/**
+ * Whether the account looks erased. Courses don't count: erasing leaves the ones it added in
+ * the library (#514). What such an account lacks says nothing about what a phone should drop.
+ */
+function looksErased(remote: Snapshot): boolean {
+  return remote.groups.length === 0 && remote.rounds.length === 0 && remote.outings.length === 0 && remote.course_hole_notes.length === 0;
+}
+
+/**
+ * Everything the phone should hold: this account's rows, the rest of what's on the phone,
+ * and the library's copy of any course those are on that the phone hasn't got.
+ */
+function forPhone(own: Snapshot, local: Snapshot, localOwn: Snapshot, shared: Snapshot): Snapshot {
+  const out = emptySnapshot();
+  for (const table of TABLES) {
+    const mine = new Set(snapshotRows(localOwn, table).map((row) => identify(table, row)));
+    snapshotRows(out, table).push(...snapshotRows(own, table), ...snapshotRows(local, table).filter((row) => !mine.has(identify(table, row))));
+  }
+  const held = new Set(out.courses.map((course) => course.id));
+  const missing = new Set(coursesUsed(out).filter((id) => !held.has(id)));
+  for (const table of COURSE_TABLES) {
+    snapshotRows(out, table).push(...snapshotRows(shared, table).filter((row) => missing.has((table === 'courses' ? row.id : row.course_id) as string)));
+  }
+  return out;
+}
+
+/**
+ * Every outcome carries the shared outings for the next push to split by, reading a cell held
+ * back as unchanged, and whose account it was.
+ */
+export type SyncOutcome = { shared: Snapshot; account: string } & (
   | { status: 'adopted-remote'; rows: number; snapshot: Snapshot }
-  /**
-   * `own` is this account's rows as pushed, whole. `clubs` is set when the
-   * phone had no bag and took the account's, for the app to take too, and
-   * `bag_settings` and `marks` likewise.
-   */
-  | ({
+  | {
       status: 'pushed';
       upserted: number;
       deleted: number;
+      /** This account's rows as they now stand on the server, whole. */
       own: Snapshot;
-      /** This account's courses the server had on a newer version, now in `own`, for the phone to take. */
-      newerCourses?: string[];
-    } & Partial<Pick<Snapshot, OnTheirOwn>>)
+      /** What the phone should hold now: `own`, with the rest of what was on it. */
+      phone: Snapshot;
+    }
   | { status: 'nothing-to-do' }
 );
 
@@ -402,33 +423,32 @@ const ON_THEIR_OWN = ['clubs', 'bag_settings', 'marks'] as const;
 type OnTheirOwn = (typeof ON_THEIR_OWN)[number];
 
 /**
- * Reconciles one account's data, once.
+ * Reconciles one account's data, once: its first contact since the app started, or since
+ * signing in.
  *
- * The only genuinely awkward case is a phone with data meeting a server with
- * different data, and this resolves it the blunt way: whichever side is asking
- * wins. That is honest for a single person's own season across their own
- * devices, and it is why the pull happens first — a fresh install adopts what
- * is already there rather than flattening it.
+ * A phone with nothing on it and no record takes the account's season. Any other compares
+ * its data and the account's with `lastSynced`, what the account had when this phone last
+ * synced, so each side keeps what the other never had and a deletion still counts
+ * (`mergeSynced`, ADR 0002). With no record, as on the first sync after updating, nothing
+ * is deleted on either side.
  *
- * The bag is settled on its own, because a phone often has a season and no
- * bag: one that synced before the bag existed, or a second device. A phone
- * with no clubs takes the account's; one with clubs is the side asking, and
- * wins. A fresh install that adopts the account's season keeps clubs typed on
- * it before signing in when the account has none. The bag's settings (#146)
- * and the marks (#296) are settled the same way, each apart from the others.
+ * On a phone with nothing else on it, clubs typed before signing in give way to the
+ * account's, and go up when it has none; the bag's settings (#146) and the marks (#296)
+ * the same, each apart from the others.
  */
-export async function reconcile(local: Snapshot, seen: SeenCells | null = null): Promise<SyncOutcome> {
+export async function reconcile(local: Snapshot, seen: SeenCells | null = null, lastSynced: LastSynced | null = null): Promise<SyncOutcome> {
   const remote = await pullSnapshot();
   // Before pushing, so a phone that already holds someone else's day, saved
   // from an earlier session, or a course someone else created, knows which of
   // its rows are theirs.
   const shared = await pullSharedOutings(coursesUsed(local, remote));
+  const account = await requireUserId();
+  // Another account's record says nothing about this one.
+  const record = lastSynced?.account === account ? lastSynced.has : null;
+  // A record of nothing is what an erased phone's last push leaves: it starts again.
+  const fresh = isEmpty(local) && (record === null || countRows(record) === 0);
 
-  // Each of these that the phone has none of and the account has some of.
-  const takes: Partial<Pick<Snapshot, OnTheirOwn>> = Object.fromEntries(
-    ON_THEIR_OWN.filter((table) => local[table].length === 0 && remote[table].length > 0).map((table) => [table, remote[table]]),
-  );
-  if (isEmpty(local) && (!isEmpty(remote) || Object.keys(takes).length > 0)) {
+  if (fresh && (!isEmpty(remote) || ON_THEIR_OWN.some((table) => local[table].length === 0 && remote[table].length > 0))) {
     // The account's when it has them; otherwise what this phone has, sent up.
     const kept = emptySnapshot();
     const snapshot = { ...remote };
@@ -438,19 +458,26 @@ export async function reconcile(local: Snapshot, seen: SeenCells | null = null):
       (snapshot as Record<OnTheirOwn, unknown[]>)[table] = theirs ? remote[table] : local[table];
     }
     if (countRows(kept) > 0) await pushSnapshot(kept);
-    return { status: 'adopted-remote', rows: countRows(snapshot), snapshot, shared };
+    return { status: 'adopted-remote', rows: countRows(snapshot), snapshot, shared, account };
   }
-  if (isEmpty(local) && isEmpty(remote) && ON_THEIR_OWN.every((table) => local[table].length === 0)) {
-    return { status: 'nothing-to-do', shared };
+  if (fresh && isEmpty(remote) && ON_THEIR_OWN.every((table) => local[table].length === 0)) {
+    return { status: 'nothing-to-do', shared, account };
   }
 
-  const { snapshot: current, ids: newerCourses } = takeNewerCourses(local, remote);
-  const mine = { ...current, ...takes };
-  const ownerId = await requireUserId();
-  const { own, guest } = splitByOwner(mine, shared, ownerId);
-  const prune = keepUnseenCells(deletions(remote, own), shared, ownerId, seen);
-  const held = behindShared(mine, seen, shared);
-  const result = await pushSnapshot(sendable(own, held), { prune, guest: sendable(guest, held) });
+  const { own: localOwn, guest } = splitByOwner(local, shared, account);
+  // Deleting a group takes its outings on the server, though the phone still lists them.
+  const groups = new Set(local.groups.map((group) => group.id));
+  const own = mergeSynced({
+    record,
+    mine: { ...localOwn, outings: localOwn.outings.filter((outing) => groups.has(outing.group_id)) },
+    theirs: asPhoneRows(remote),
+    seen,
+    sharedRounds: new Set(shared.rounds.map((round) => round.id)),
+    erased: looksErased(remote),
+  });
+  const prune = keepUnseenCells(deletions(remote, own), remote, shared, seen, record);
+  const held = behindShared(local, seen, shared);
+  const result = await pushSnapshot(sendable(changedRows(remote, own), held), { prune, guest: sendable(guest, held) });
   // `own` still has what was held back, so the push after this doesn't send it, and nor
   // should the shared pull read it as changed. A merge replaces both.
   const heldCells = new Map(held.scores.map((row) => [identify('scores', { ...row }), row]));
@@ -459,11 +486,11 @@ export async function reconcile(local: Snapshot, seen: SeenCells | null = null):
     upserted: result.upserted,
     deleted: countDeletions(prune),
     own,
-    ...(newerCourses.length > 0 ? { newerCourses } : {}),
+    phone: forPhone(own, local, localOwn, shared),
+    account,
     shared: {
       ...shared,
       scores: shared.scores.map((cell) => ({ ...cell, ...heldCells.get(identify('scores', { ...cell })) })),
     },
-    ...takes,
   };
 }

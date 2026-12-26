@@ -1,10 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { useState } from 'react';
 import { buildDemoDataset } from '../../demo/seed';
 import { makeTestCourse } from '../../domain/__tests__/helpers';
 import { changesAnything, mergeShared } from '../merge-shared';
 import type { MoveNotice } from '../move-notices';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from '../remote';
-import { emptySnapshot, toRows } from '../rows';
+import { emptySnapshot, toRows, type Documents, type Snapshot } from '../rows';
+import type { LastSynced } from '../last-synced';
 import { useDataSync } from '../useDataSync';
 import { accountGone } from '../supabase';
 import type { SeenCells } from '../rows';
@@ -44,7 +46,7 @@ function options(enabled = true) {
   return {
     enabled,
     documents,
-    onAdoptRemote: jest.fn(),
+    onSynced: jest.fn(),
     onSharedData: jest.fn(),
     onMoveNotices: jest.fn(),
     onCourseRemovals: jest.fn(),
@@ -54,6 +56,24 @@ function options(enabled = true) {
 }
 
 type SyncOptions = ReturnType<typeof options>;
+
+/** The hook as the store runs it: each record it hands over comes back with the next render. */
+function useSync(input: SyncOptions) {
+  const [lastSynced, setLastSynced] = useState<LastSynced | null>(null);
+  const onSynced = (record: LastSynced, change?: (now: Documents) => Documents) => {
+    setLastSynced(record);
+    input.onSynced(record, change);
+  };
+  return useDataSync({ ...input, lastSynced, onSynced });
+}
+
+const ACCOUNT = { account: 'ann' };
+
+/** A first contact that left the account with `own`, and the phone to hold `phone`. */
+const pushed = (own: Snapshot, phone = own, shared = emptySnapshot()) => ({ status: 'pushed' as const, ...ACCOUNT, upserted: 1, deleted: 0, own, phone, shared });
+
+/** What first contact left the phone holding, had it held `now` by then. */
+const leftWith = (input: SyncOptions, now: Documents = documents): Documents => input.onSynced.mock.calls[0][1](now);
 
 async function advancePush() {
   await act(async () => {
@@ -68,7 +88,7 @@ async function advancePush() {
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
-  mockReconcile.mockResolvedValue({ status: 'nothing-to-do', shared: emptySnapshot() });
+  mockReconcile.mockResolvedValue({ status: 'nothing-to-do', ...ACCOUNT, shared: emptySnapshot() });
   mockPush.mockImplementation(async (local) => local);
   mockPullShared.mockResolvedValue(emptySnapshot());
   mockPullNotices.mockResolvedValue([]);
@@ -88,18 +108,18 @@ it('still merges when first contact outlasts the push timer, on a slow connectio
   let finish!: (outcome: Awaited<ReturnType<typeof reconcile>>) => void;
   mockReconcile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   const input = options();
-  await renderHook(() => useDataSync(input));
+  await renderHook(() => useSync(input));
   await advancePush();
   expect(mockPullShared).not.toHaveBeenCalled();
 
-  await act(async () => finish({ status: 'nothing-to-do', shared: emptySnapshot() }));
+  await act(async () => finish({ status: 'nothing-to-do', ...ACCOUNT, shared: emptySnapshot() }));
   await advancePush();
   expect(mockPullShared).toHaveBeenCalled();
 });
 
 it('still pushes an edit whose timer fires during another push', async () => {
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
   let finishPush!: (rows: ReturnType<typeof toRows>) => void;
@@ -121,15 +141,15 @@ it('tells first contact what the phone last saw, and only records a pull it has 
   const pulled = { ...emptySnapshot(), scores: [{ round_id: 'r', player_id: 'p', hole: 0, strokes: 5, picked_up: false }] } as never as ReturnType<typeof emptySnapshot>;
   const seen = { scores: {}, junk: {} };
   // First contact's pull isn't on the phone yet, so it isn't seen.
-  mockReconcile.mockResolvedValueOnce({ status: 'nothing-to-do', shared: pulled });
+  mockReconcile.mockResolvedValueOnce({ status: 'nothing-to-do', ...ACCOUNT, shared: pulled });
   const input = { ...options(), seen };
-  await renderHook(() => useDataSync(input));
+  await renderHook(() => useSync(input));
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(mockReconcile).toHaveBeenCalledWith(expect.anything(), seen);
+  expect(mockReconcile).toHaveBeenCalledWith(expect.anything(), seen, null);
   expect(input.onSeen).not.toHaveBeenCalled();
 
   // Recorded even when the merge changes nothing: this phone and the server now agree.
@@ -141,7 +161,7 @@ it('tells first contact what the phone last saw, and only records a pull it has 
 
 it('stays off and resets server state while disabled', async () => {
   const input = options(false);
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   expect(view.result.current).toMatchObject({ status: 'off', at: null, message: null });
   expect(mockReconcile).not.toHaveBeenCalled();
   await view.rerender({ ...input, documents: { ...documents, groups: [] } });
@@ -151,7 +171,7 @@ it('stays off and resets server state while disabled', async () => {
 describe('settling, before an account is deleted', () => {
   it('waits for a push already in flight', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     let finishPush!: (rows: ReturnType<typeof toRows>) => void;
@@ -174,7 +194,7 @@ describe('settling, before an account is deleted', () => {
   it('waits for first contact still in flight', async () => {
     let finish!: (outcome: Awaited<ReturnType<typeof reconcile>>) => void;
     mockReconcile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-    const view = await renderHook(() => useDataSync(options()));
+    const view = await renderHook(() => useSync(options()));
 
     let settled = false;
     void view.result.current.settle().then(() => (settled = true));
@@ -183,13 +203,13 @@ describe('settling, before an account is deleted', () => {
     });
     expect(settled).toBe(false);
 
-    await act(async () => finish({ status: 'nothing-to-do', shared: emptySnapshot() }));
+    await act(async () => finish({ status: 'nothing-to-do', ...ACCOUNT, shared: emptySnapshot() }));
     await waitFor(() => expect(settled).toBe(true));
   });
 
   it('drops a push still waiting on the debounce', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     await view.rerender({ ...input, documents: { ...documents, groups: [] } });
 
@@ -201,7 +221,7 @@ describe('settling, before an account is deleted', () => {
 
   it('settles straight away with nothing going on, and keeps the same state object between renders', async () => {
     const input = options(false);
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await expect(view.result.current.settle()).resolves.toBeUndefined();
     const first = view.result.current;
     await view.rerender(input);
@@ -210,7 +230,7 @@ describe('settling, before an account is deleted', () => {
 
   it('starts from first contact after coming back on, even if a push was in flight as it went off', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(mockReconcile).toHaveBeenCalledTimes(1);
 
@@ -235,7 +255,7 @@ describe('settling, before an account is deleted', () => {
 
   it('starts again from first contact when sync comes back on, so edits made meanwhile go up', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(mockReconcile).toHaveBeenCalledTimes(1);
 
@@ -251,23 +271,29 @@ describe('settling, before an account is deleted', () => {
 it('adopts a remote season on first contact', async () => {
   const input = options();
   const remote = toRows(documents);
-  mockReconcile.mockResolvedValueOnce({ status: 'adopted-remote', rows: 1, snapshot: remote, shared: emptySnapshot() });
-  const view = await renderHook(() => useDataSync(input));
+  mockReconcile.mockResolvedValueOnce({ status: 'adopted-remote', ...ACCOUNT, rows: 1, snapshot: remote, shared: emptySnapshot() });
+  const view = await renderHook(() => useSync(input));
 
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  expect(input.onAdoptRemote).toHaveBeenCalledWith(documents);
+  expect(leftWith(input)).toEqual(documents);
+  expect(input.onSynced.mock.calls[0][0]).toEqual({ account: 'ann', has: remote });
   expect(view.result.current.at).toEqual(expect.any(Number));
 });
 
-it.each([
-  ['pushed', { status: 'pushed' as const, upserted: 1, deleted: 0, own: emptySnapshot(), shared: emptySnapshot() }],
-  ['nothing', { status: 'nothing-to-do' as const, shared: emptySnapshot() }],
-])('records a successful %s first contact without adopting', async (_name, outcome) => {
+it('changes nothing on the phone when first contact finds it in step', async () => {
   const input = options();
-  mockReconcile.mockResolvedValueOnce(outcome);
-  const view = await renderHook(() => useDataSync(input));
+  mockReconcile.mockResolvedValueOnce(pushed(toRows(documents)));
+  const view = await renderHook(() => useSync(input));
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  expect(input.onAdoptRemote).not.toHaveBeenCalled();
+  const left = leftWith(input);
+  for (const field of ['groups', 'courses', 'rounds', 'outings', 'clubs', 'marks'] as const) expect(left[field]).toBe(documents[field]);
+});
+
+it('keeps a record of an account with nothing in it, and nothing to change on the phone', async () => {
+  const input = options();
+  const view = await renderHook(() => useSync(input));
+  await waitFor(() => expect(view.result.current.status).toBe('synced'));
+  expect(input.onSynced).toHaveBeenCalledWith({ account: 'ann', has: toRows(documents) }, undefined);
 });
 
 it.each([
@@ -275,7 +301,7 @@ it.each([
   ['offline', 'Could not reach the server.'],
 ])('reports first-contact failures without blocking local data', async (failure, message) => {
   mockReconcile.mockRejectedValueOnce(failure);
-  const view = await renderHook(() => useDataSync(options()));
+  const view = await renderHook(() => useSync(options()));
   await waitFor(() => expect(view.result.current.status).toBe('error'));
   expect(view.result.current).toMatchObject({ message, at: expect.any(Number) });
 });
@@ -285,7 +311,7 @@ it('debounces later changes, pushes deletions, and merges changed shared data', 
   const merged = { ...documents, groups: [] };
   mockMergeShared.mockReturnValueOnce(merged);
   mockChangesAnything.mockReturnValueOnce(true);
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
   const changed = { ...documents, outings: [] };
@@ -297,56 +323,24 @@ it('debounces later changes, pushes deletions, and merges changed shared data', 
   expect(view.result.current.status).toBe('synced');
 });
 
-it("takes the account's bag when first contact gave this phone one", async () => {
+it("gives the phone the account's bag, marks and usual score, and leaves the rest as it was", async () => {
   const input = options();
-  const clubs = toRows({ groups: [], courses: [], rounds: [], outings: [], clubs: seeded.clubs, marks: [] }).clubs;
-  const own = toRows(documents);
-  mockReconcile.mockResolvedValueOnce({ status: 'pushed', upserted: 1, deleted: 0, own, shared: emptySnapshot(), clubs });
-  const view = await renderHook(() => useDataSync(input));
-  await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  expect(input.onAdoptRemote).toHaveBeenCalledWith({ clubs: seeded.clubs });
-});
-
-it("takes the account's marks on their own when first contact gave this phone them", async () => {
-  const input = options();
+  const clubs = [{ id: 'k9', name: 'Driver', carry: 250 }];
   const marks = [
     { id: 'm9', roundId: seeded.rounds[0].id, hole: 2, position: { lat: 45.5, lng: -122.6 }, accuracy: 6, at: 1, kind: 'green' as const, clubId: null },
   ];
-  const own = toRows(documents);
-  mockReconcile.mockResolvedValueOnce({
-    status: 'pushed',
-    upserted: 1,
-    deleted: 0,
-    own,
-    shared: emptySnapshot(),
-    marks: toRows({ groups: [], courses: [], rounds: [], outings: [], clubs: [], marks }).marks,
-  });
-  const view = await renderHook(() => useDataSync(input));
+  mockReconcile.mockResolvedValueOnce(pushed(toRows({ ...documents, clubs, marks, usualScore: '70s' })));
+  const view = await renderHook(() => useSync(input));
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  expect(input.onAdoptRemote).toHaveBeenCalledWith({ marks });
-});
-
-it("takes the account's usual score on its own when first contact gave this phone one", async () => {
-  const input = options();
-  mockReconcile.mockResolvedValueOnce({
-    status: 'pushed',
-    upserted: 1,
-    deleted: 0,
-    own: toRows(documents),
-    shared: emptySnapshot(),
-    bag_settings: [{ id: 'bag', usual_score: '70s' }],
-  });
-  const view = await renderHook(() => useDataSync(input));
-  await waitFor(() => expect(view.result.current.status).toBe('synced'));
-  expect(input.onAdoptRemote).toHaveBeenCalledWith({ usualScore: '70s' });
+  expect(leftWith(input)).toEqual({ ...documents, clubs, marks, usualScore: '70s' });
 });
 
 it('pushes against what the server holds and the last shared pull, and keeps what each push returns', async () => {
   const input = options();
   const own = toRows({ ...documents, outings: [] });
   const shared = toRows({ groups: [], courses: [], rounds: [], outings: documents.outings, clubs: [], marks: [] });
-  mockReconcile.mockResolvedValueOnce({ status: 'pushed', upserted: 1, deleted: 0, own, shared });
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  mockReconcile.mockResolvedValueOnce(pushed(own, toRows(documents), shared));
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
   const renamed = { ...documents, groups: [{ ...documents.groups[0], name: 'Renamed' }, ...documents.groups.slice(1)] };
@@ -370,8 +364,8 @@ it('pushes against what the server holds and the last shared pull, and keeps wha
 it("reads whose a course is before pushing one neither pull has seen, as one just added from the library (#383)", async () => {
   const input = options();
   const own = toRows({ ...documents, outings: [] });
-  mockReconcile.mockResolvedValueOnce({ status: 'pushed', upserted: 1, deleted: 0, own, shared: emptySnapshot() });
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  mockReconcile.mockResolvedValueOnce(pushed(own, toRows(documents)));
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
   // A course the server and the last pull both hold isn't read again.
@@ -391,9 +385,57 @@ it("reads whose a course is before pushing one neither pull has seen, as one jus
   expect(mockPush.mock.calls[1][2]).toBe(library);
 });
 
+describe('the record it hands the store (#531)', () => {
+  /** The hook with a store that hands each record back only when the test says so. */
+  async function withStore(lastSynced: LastSynced | null = null) {
+    const input = { ...options(), lastSynced };
+    const view = await renderHook((props: typeof input) => useDataSync(props), { initialProps: input });
+    const given = (): LastSynced => input.onSynced.mock.calls.at(-1)![0];
+    return { input, view, given };
+  }
+
+  it.each([
+    ['none', null],
+    ['the one from the last time Press was open', { account: 'ann', has: emptySnapshot() }],
+  ])('pushes nothing until the record is back with the documents it goes with, while the store still has %s', async (_name, saved) => {
+    const { input, view, given } = await withStore(saved);
+    await waitFor(() => expect(input.onSynced).toHaveBeenCalledTimes(1));
+    const edited = { ...input, documents: { ...documents, rounds: [] } };
+    await view.rerender(edited);
+    await advancePush();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    const lastSynced = given();
+    await view.rerender({ ...edited, lastSynced });
+    await advancePush();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(toRows(edited.documents), lastSynced.has, emptySnapshot()));
+  });
+
+  it("merges no shared outing into documents from before a first contact the store hasn't rendered", async () => {
+    const { input, view, given } = await withStore();
+    await waitFor(() => expect(input.onSynced).toHaveBeenCalledTimes(1));
+    mockPullNotices.mockResolvedValue([{ kind: 'outing', from_id: documents.outings[0].id, to_id: null }]);
+    mockReconcile.mockResolvedValueOnce(pushed(toRows(documents)));
+    mockChangesAnything.mockReturnValue(true);
+    await view.rerender({ ...input, lastSynced: given(), documents: { ...documents, clubs: [] } });
+    await advancePush();
+    await waitFor(() => expect(input.onSynced).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    expect(mockPullShared).toHaveBeenCalled();
+    expect(input.onSharedData).not.toHaveBeenCalled();
+  });
+
+  it('compares with no record on a phone erased before its first contact', async () => {
+    const input = { ...options(), lastSynced: { account: 'ann', has: toRows(documents), erased: true as const } };
+    await renderHook(() => useDataSync(input));
+    await waitFor(() => expect(mockReconcile).toHaveBeenCalled());
+    expect(mockReconcile.mock.calls[0][2]).toBeNull();
+  });
+});
+
 it('does not publish an unchanged shared merge', async () => {
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
   await view.rerender({ ...input, documents: { ...documents, rounds: [] } });
   await advancePush();
@@ -404,18 +446,18 @@ it('does not publish an unchanged shared merge', async () => {
 it('reports a refused first contact and leaves the phone as it was', async () => {
   mockReconcile.mockRejectedValueOnce(new Error('groups: violates foreign key constraint'));
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
 
   await waitFor(() => expect(view.result.current.status).toBe('error'));
 
   expect(view.result.current.message).toBe('groups: violates foreign key constraint');
-  expect(input.onAdoptRemote).not.toHaveBeenCalled();
+  expect(input.onSynced).not.toHaveBeenCalled();
   expect(input.onSharedData).not.toHaveBeenCalled();
 });
 
 it('reports a later push failure and retries on the next edit', async () => {
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
   mockPush.mockRejectedValueOnce(new Error('push failed'));
   await view.rerender({ ...input, documents: { ...documents, groups: [] } });
@@ -433,18 +475,18 @@ describe('an account deleted on another phone (#486)', () => {
     mockReconcile.mockRejectedValueOnce(new Error('groups: violates foreign key constraint'));
     mockAccountGone.mockResolvedValue(true);
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
 
     await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
 
     expect(view.result.current.message).toBeNull();
-    expect(input.onAdoptRemote).not.toHaveBeenCalled();
+    expect(input.onSynced).not.toHaveBeenCalled();
     expect(input.onSharedData).not.toHaveBeenCalled();
   });
 
   it('says so when a later push is refused, and sends nothing more that session', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
     mockAccountGone.mockResolvedValue(true);
@@ -465,7 +507,7 @@ describe('an account deleted on another phone (#486)', () => {
 
   it('keeps the plain error, and keeps trying, when the account is still there', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPush.mockRejectedValueOnce(new Error('push failed'));
     await view.rerender({ ...input, documents: { ...documents, groups: [] } });
@@ -486,7 +528,7 @@ describe('an account deleted on another phone (#486)', () => {
     mockReconcile.mockRejectedValueOnce(new Error('offline'));
     mockAccountGone.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(mockAccountGone).toHaveBeenCalled());
 
     await view.rerender({ ...input, enabled: false });
@@ -499,7 +541,7 @@ describe('an account deleted on another phone (#486)', () => {
 
   it("doesn't stop a later session's pushes when sync went off while a refused push asked", async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     let answer!: (gone: boolean) => void;
     mockPush.mockRejectedValueOnce(new Error('rounds: violates foreign key constraint'));
@@ -523,7 +565,7 @@ describe('an account deleted on another phone (#486)', () => {
     mockReconcile.mockRejectedValueOnce(new Error('groups: violates foreign key constraint'));
     mockAccountGone.mockResolvedValueOnce(true);
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('account-deleted'));
 
     await view.rerender({ ...input, enabled: false });
@@ -539,21 +581,21 @@ describe('an account deleted on another phone (#486)', () => {
 });
 
 it('does not push while first contact is in flight and ignores completion after unmount', async () => {
-  let finish: ((value: { status: 'nothing-to-do'; shared: ReturnType<typeof emptySnapshot> }) => void) | undefined;
+  let finish: ((value: Awaited<ReturnType<typeof reconcile>>) => void) | undefined;
   mockReconcile.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await view.rerender({ ...input, documents: { ...documents, groups: [] } });
   await advancePush();
   expect(mockPush).not.toHaveBeenCalled();
   await view.unmount();
-  await act(async () => finish?.({ status: 'nothing-to-do', shared: emptySnapshot() }));
-  expect(input.onAdoptRemote).not.toHaveBeenCalled();
+  await act(async () => finish?.({ status: 'nothing-to-do', ...ACCOUNT, shared: emptySnapshot() }));
+  expect(input.onSynced).not.toHaveBeenCalled();
 });
 
 it('cancels a pending debounce when disabled', async () => {
   const input = options();
-  const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
   await waitFor(() => expect(view.result.current.status).toBe('synced'));
   await view.rerender({ ...input, documents: { ...documents, groups: [] } });
   await view.rerender({ ...input, enabled: false });
@@ -574,7 +616,7 @@ describe('move notices, after an organiser deletes their account', () => {
   it('stores them and leaves the day out, before first contact', async () => {
     mockPullNotices.mockResolvedValue(gone);
     const input = options();
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(input.onMoveNotices).toHaveBeenCalledWith(gone, expect.anything());
@@ -584,7 +626,7 @@ describe('move notices, after an organiser deletes their account', () => {
 
   it('stores them and leaves the day out, before a push in a running session', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(input.onMoveNotices).not.toHaveBeenCalled();
 
@@ -603,7 +645,7 @@ describe('move notices, after an organiser deletes their account', () => {
 
   it('reads the shared pull first when they change something, and goes through first contact, since every id it pushed has moved', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPullShared.mockClear();
 
@@ -629,7 +671,7 @@ describe('move notices, after an organiser deletes their account', () => {
   it("doesn't pull anything extra when they change nothing here", async () => {
     mockPullNotices.mockResolvedValue([{ kind: 'outing', from_id: 'not-on-this-phone', to_id: null }]);
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     mockPullShared.mockClear();
     await view.rerender({ ...input, documents: { ...documents, clubs: [] } });
@@ -647,7 +689,7 @@ describe('move notices, after an organiser deletes their account', () => {
     mockPullShared.mockResolvedValue(stillShared);
     mockPullNotices.mockResolvedValue(gone);
     const input = options();
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(input.onMoveNotices).not.toHaveBeenCalled();
@@ -657,7 +699,7 @@ describe('move notices, after an organiser deletes their account', () => {
   it("doesn't store anything when they change nothing here", async () => {
     mockPullNotices.mockResolvedValue([{ kind: 'outing', from_id: 'not-on-this-phone', to_id: null }]);
     const input = options();
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(input.onMoveNotices).not.toHaveBeenCalled();
@@ -666,7 +708,7 @@ describe('move notices, after an organiser deletes their account', () => {
   it('reports a failed read like any other failure, and pushes nothing', async () => {
     mockPullNotices.mockRejectedValue(new Error('move_notices: no signal'));
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('error'));
     expect(view.result.current.message).toBe('move_notices: no signal');
     expect(mockReconcile).not.toHaveBeenCalled();
@@ -674,7 +716,7 @@ describe('move notices, after an organiser deletes their account', () => {
 
   it('reports a failed read in a running session, and tries again on the next edit', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     mockPullNotices.mockRejectedValueOnce(new Error('move_notices: no signal'));
@@ -689,20 +731,28 @@ describe('move notices, after an organiser deletes their account', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
   });
 
-  it("keeps the day when a phone with nothing else adopts the account's season", async () => {
-    const onlyTheDay = { ...documents, rounds: documents.rounds.filter((r) => dayRounds.has(r.id)) };
-    mockPullNotices.mockResolvedValue(gone);
+  it.each([
+    ['just told it is gone', gone, false],
+    ['already detached', [], true],
+  ])("keeps a day %s when a phone with nothing else adopts the account's season", async (_name, notices, detached) => {
+    const onlyTheDay = {
+      ...documents,
+      rounds: documents.rounds.filter((r) => dayRounds.has(r.id)),
+      outings: detached ? [{ ...day, detached: true as const }] : documents.outings,
+    };
+    mockPullNotices.mockResolvedValue(notices);
     mockReconcile.mockResolvedValueOnce({
       status: 'adopted-remote',
+      ...ACCOUNT,
       rows: 0,
       snapshot: emptySnapshot(),
       shared: emptySnapshot(),
     });
     const input = { ...options(), documents: onlyTheDay };
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
-    const adopted = input.onAdoptRemote.mock.calls[0][0];
+    const adopted = leftWith(input, onlyTheDay);
     expect(adopted.outings.map((o: { id: string }) => o.id)).toEqual([day.id]);
     expect(adopted.rounds).toHaveLength(dayRounds.size);
   });
@@ -711,7 +761,7 @@ describe('move notices, after an organiser deletes their account', () => {
     let finish!: (notices: MoveNotice[]) => void;
     mockPullNotices.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await view.rerender({ ...input, enabled: false });
     await act(async () => finish(gone));
     expect(mockReconcile).not.toHaveBeenCalled();
@@ -740,7 +790,7 @@ describe('courses the admin removed (#382)', () => {
     mockPullRemovals.mockResolvedValue(merged);
     mockPullLibrary.mockResolvedValue(library);
     const input = options();
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(mockPullRemovals.mock.calls[0][0]).toContain(course.id);
@@ -754,7 +804,7 @@ describe('courses the admin removed (#382)', () => {
 
   it('before a push in a running session, and the merge after it starts from the swapped documents', async () => {
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(input.onCourseRemovals).not.toHaveBeenCalled();
 
@@ -773,7 +823,7 @@ describe('courses the admin removed (#382)', () => {
     let read!: (removals: typeof merged) => void;
     mockPullRemovals.mockImplementationOnce(() => new Promise((resolve) => (read = resolve)));
     const input = options();
-    const view = await renderHook((props: SyncOptions) => useDataSync(props), { initialProps: input });
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await view.rerender({ ...input, enabled: false });
     await act(async () => read(merged));
     expect(mockPullLibrary).not.toHaveBeenCalled();
@@ -792,7 +842,7 @@ describe('courses the admin removed (#382)', () => {
   it('pulls nothing from the library when the phone already holds the kept course, and leaves a phone nothing was removed from alone', async () => {
     mockPullRemovals.mockResolvedValue([{ removed: 'not-on-this-phone', kept: course.id, kept_was: 9, removed_was: 1 }]);
     const input = options();
-    const view = await renderHook(() => useDataSync(input));
+    const view = await renderHook(() => useSync(input));
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
     expect(mockPullLibrary).not.toHaveBeenCalled();
     expect(input.onCourseRemovals).not.toHaveBeenCalled();

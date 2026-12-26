@@ -54,6 +54,7 @@ import { applyFollowed, type MoveNotice } from '../sync/move-notices';
 import { deleteAccount as deleteAccountRemote, isSupabaseConfigured } from '../sync/supabase';
 import { useDataSync, type SyncState } from '../sync/useDataSync';
 import { followRemovals, type CourseRemoval } from '../sync/course-removals';
+import type { LastSynced } from '../sync/last-synced';
 import type { Documents, SeenCells } from '../sync/rows';
 import { clearDataset, loadDataset, loadScanNoticeSeen, loadSettings, saveDataset, saveScanNoticeSeen, saveSettings } from './persistence';
 
@@ -88,6 +89,8 @@ interface Dataset {
   seenCells: SeenCells | null;
   /** Courses the golfer took off their list (#383). Still on the phone, for the rounds on them, and in the library. */
   hiddenCourses: string[];
+  /** What the account had when this phone last synced (#531), saved with the data it goes with. */
+  lastSynced: LastSynced | null;
 }
 
 interface AppState extends Dataset {
@@ -326,6 +329,7 @@ const EMPTY_STATE: AppState = {
   cardRoundId: null,
   seenCells: null,
   hiddenCourses: [],
+  lastSynced: null,
 };
 
 /** Writes one box of the card. A score and a pick-up can never both stand in it. */
@@ -438,6 +442,34 @@ function closeIn(state: AppState, id: string): AppState {
   };
 }
 
+/** What syncs, out of everything the store holds. */
+function documentsOf(state: Pick<AppState, keyof Documents>): Documents {
+  const { groups, courses, rounds, outings, clubs, marks, usualScore } = state;
+  return { groups, courses, rounds, outings, clubs, marks, ...(usualScore ? { usualScore } : {}) };
+}
+
+/**
+ * The store with these documents, which first contact worked out from this phone's and the
+ * account's. Whatever pointed at a round or outing that has gone, or that another phone
+ * posted or finished, no longer does.
+ */
+function withDocuments(prev: AppState, documents: Documents): AppState {
+  const { rounds, outings, groups } = documents;
+  const stillOpen = (before: { id: string; status: string }[], after: { id: string; status: string }[], id: string | null): id is string => {
+    const now = after.find((item) => item.id === id);
+    return now !== undefined && (now.status === 'active' || before.find((item) => item.id === id)?.status !== 'active');
+  };
+  return {
+    ...prev,
+    ...documents,
+    usualScore: documents.usualScore ?? null,
+    openRoundIds: prev.openRoundIds.filter((id) => stillOpen(prev.rounds, rounds, id)),
+    cardRoundId: stillOpen(prev.rounds, rounds, prev.cardRoundId) ? prev.cardRoundId : null,
+    activeOutingId: stillOpen(prev.outings, outings, prev.activeOutingId) ? prev.activeOutingId : null,
+    activeGroupId: groups.some((group) => group.id === prev.activeGroupId) ? prev.activeGroupId : groups[0]?.id ?? null,
+  };
+}
+
 const StoreContext = createContext<AppStore | null>(null);
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
@@ -464,6 +496,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         cardRoundId: next.cardRoundId,
         seenCells: next.seenCells,
         hiddenCourses: next.hiddenCourses,
+        lastSynced: next.lastSynced,
       });
     }, 250);
   }, []);
@@ -615,24 +648,23 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [syncEnabled]);
 
   const documents = useMemo<Documents>(
-    () => ({
-      groups: state.groups,
-      courses: state.courses,
-      rounds: state.rounds,
-      outings: state.outings,
-      clubs: state.clubs,
-      marks: state.marks,
-      ...(state.usualScore ? { usualScore: state.usualScore } : {}),
-    }),
+    () =>
+      documentsOf({
+        groups: state.groups,
+        courses: state.courses,
+        rounds: state.rounds,
+        outings: state.outings,
+        clubs: state.clubs,
+        marks: state.marks,
+        usualScore: state.usualScore,
+      }),
     [state.groups, state.courses, state.rounds, state.outings, state.clubs, state.marks, state.usualScore],
   );
 
-  const adoptRemote = useCallback(
-    (remote: Partial<Documents>) => {
-      // A phone with nothing on it, signing in to an account that already has a
-      // season. Take what is there rather than pushing emptiness over it. Only
-      // the bag comes when the phone has a season but no clubs yet.
-      commit((prev) => ({ ...prev, ...remote }));
+  const takeSynced = useCallback(
+    (record: LastSynced, change?: (now: Documents) => Documents) => {
+      // One update for both, so the record is never ahead of the documents it goes with.
+      commit((prev) => ({ ...(change ? withDocuments(prev, change(documentsOf(prev))) : prev), lastSynced: record }));
     },
     [commit],
   );
@@ -679,7 +711,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const sync = useDataSync({
     enabled: syncEnabled,
     documents,
-    onAdoptRemote: adoptRemote,
+    lastSynced: state.lastSynced,
+    onSynced: takeSynced,
     onSharedData: takeShared,
     onMoveNotices: takeMoveNotices,
     onCourseRemovals: takeCourseRemovals,
@@ -752,6 +785,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           cardRoundId: null,
           seenCells: null,
           hiddenCourses: offList,
+          // Kept for this session, to take the data off the server, but no longer saved.
+          lastSynced: prev.lastSynced && { ...prev.lastSynced, erased: true },
         }));
       }
     };
@@ -1296,7 +1331,7 @@ async function hydrate(demoMode: boolean): Promise<Dataset> {
   if (demoMode && stored.groups.length === 0) {
     const seeded = buildDemoDataset();
     await saveDataset(true, seeded);
-    return { ...seeded, seenCells: null, hiddenCourses: [] };
+    return { ...seeded, seenCells: null, hiddenCourses: [], lastSynced: null };
   }
   return {
     groups: stored.groups,
@@ -1314,6 +1349,7 @@ async function hydrate(demoMode: boolean): Promise<Dataset> {
     cardRoundId: stored.cardRoundId,
     seenCells: stored.seenCells ?? null,
     hiddenCourses: stored.hiddenCourses ?? [],
+    lastSynced: stored.lastSynced,
   };
 }
 
