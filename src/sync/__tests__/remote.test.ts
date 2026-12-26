@@ -52,6 +52,9 @@ function snapshotWithGroup(): Snapshot {
     default_course_id: null,
     subtitle: '',
     created_at: 1,
+    strokes: 'off_low',
+    allowance: 100,
+    max_score: 'off',
   });
   return snapshot;
 }
@@ -349,7 +352,7 @@ describe('pushSnapshot', () => {
     await expect(pushSnapshot(snapshotWithGroup())).rejects.toThrow('groups: write failed');
   });
 
-  it('prunes children before parents, counts deletions, and reports failures', async () => {
+  it('prunes a round whole, counts deletions, and reports failures', async () => {
     const builders: ReturnType<typeof query>[] = [];
     mockGetSupabase.mockReturnValue({
       from: jest.fn(() => {
@@ -360,10 +363,15 @@ describe('pushSnapshot', () => {
     } as never);
     const prune = Object.fromEntries(TABLES.map((table) => [table, []])) as unknown as Record<keyof Snapshot, Record<string, unknown>[]>;
     prune.groups = [{ id: 'g1' }];
-    prune.scores = [{ round_id: 'r1', player_id: 'p1', hole: 0 }];
-    await expect(pushSnapshot(emptySnapshot(), { prune })).resolves.toEqual({ upserted: 0, deleted: 2 });
-    expect(builders[0].delete).toHaveBeenCalled();
-    expect(builders[0].eq).toHaveBeenCalledTimes(3);
+    prune.rounds = [{ id: 'gone' }, { id: 'too' }];
+    prune.scores = [{ round_id: 'r1', player_id: 'p1', hole: 0 }, { round_id: 'gone', player_id: 'p1', hole: 0 }];
+    await expect(pushSnapshot(emptySnapshot(), { prune })).resolves.toEqual({ upserted: 0, deleted: 5 });
+    // A group or round in one request, which takes its rows with it; a box on its own by its key.
+    expect(builders.map((builder) => [builder.delete.mock.calls.length, builder.in.mock.calls, builder.eq.mock.calls.length])).toEqual([
+      [1, [['id', ['g1']]], 0],
+      [1, [['id', ['gone', 'too']]], 0],
+      [1, [], 3],
+    ]);
 
     const failed = query();
     failed.delete.mockImplementation(() => {
@@ -371,6 +379,9 @@ describe('pushSnapshot', () => {
       return failed;
     });
     mockGetSupabase.mockReturnValue({ from: jest.fn(() => failed) } as never);
+    await expect(pushSnapshot(emptySnapshot(), { prune })).rejects.toThrow('groups: delete failed');
+    prune.groups = [];
+    prune.rounds = [];
     await expect(pushSnapshot(emptySnapshot(), { prune })).rejects.toThrow('scores: delete failed');
   });
 
@@ -399,6 +410,15 @@ describe('pushSnapshot', () => {
   });
 });
 
+/** p1's place in a round, as a row. */
+const playing = (round_id: string) => ({ round_id, player_id: 'p1', tee_order: 0, pops: 0, tee_id: null });
+/** A 4 on the first. */
+const typed = (round_id: string) => ({ round_id, player_id: 'p1', hole: 0, strokes: 4, picked_up: false });
+const press = { id: 'press', round_id: 'mine', segment: 'front', side: 'a', start_hole: 3, created_at: 1 } as never as Snapshot['presses'][number];
+
+/** What `owner-1`'s phone kept of its last sync. */
+const last = (has: Snapshot) => ({ account: 'owner-1', has });
+
 describe('reconcile', () => {
   function reconciliationClient(remote: Snapshot) {
     return {
@@ -408,7 +428,7 @@ describe('reconcile', () => {
 
   it('does nothing when both sides are empty', async () => {
     mockGetSupabase.mockReturnValue(reconciliationClient(emptySnapshot()) as never);
-    await expect(reconcile(emptySnapshot())).resolves.toEqual({ status: 'nothing-to-do', shared: emptySnapshot() });
+    await expect(reconcile(emptySnapshot())).resolves.toEqual({ status: 'nothing-to-do', shared: emptySnapshot(), account: 'owner-1' });
   });
 
   it('adopts a non-empty remote on an empty phone', async () => {
@@ -417,13 +437,43 @@ describe('reconcile', () => {
     await expect(reconcile(emptySnapshot())).resolves.toMatchObject({ status: 'adopted-remote', rows: 1, snapshot: remote });
   });
 
-  it('pushes local data and prunes rows absent from the phone', async () => {
+  it('sends nothing the account has already, and prunes what this phone deleted since it last synced', async () => {
     const remote = snapshotWithGroup();
     remote.groups.push({ ...remote.groups[0], id: 'remove-me' });
     const local = snapshotWithGroup();
+    // A column the phone doesn't have, as the server's stamps are, is no difference.
+    (remote.groups[0] as unknown as Record<string, unknown>).updated_at = '2026-12-01T00:00:00+00:00';
     const fake = reconciliationClient(remote);
     mockGetSupabase.mockReturnValue(fake as never);
-    await expect(reconcile(local)).resolves.toEqual({ status: 'pushed', upserted: 1, deleted: 1, own: local, shared: emptySnapshot() });
+    await expect(reconcile(local, null, last(remote))).resolves.toEqual({ status: 'pushed', account: 'owner-1', upserted: 0, deleted: 1, own: local, phone: local, shared: emptySnapshot() });
+  });
+
+  it('writes a round changed on both sides with none of the columns only the server has', async () => {
+    const round = { id: 'r1', group_id: 'g1', course_id: 'c1', status: 'active', started_at: 1, completed_at: null };
+    const holding = (row: object) => {
+      const snapshot = snapshotWithGroup();
+      snapshot.rounds.push(row as Snapshot['rounds'][number]);
+      return snapshot;
+    };
+    const fake = reconciliationClient(holding({ ...round, started_at: 2, updated_at: '2026-12-01T00:00:00+00:00', owner_id: 'owner-1' }));
+    mockGetSupabase.mockReturnValue(fake as never);
+
+    await reconcile(holding({ ...round, status: 'completed', completed_at: 5 }), null, last(holding(round)));
+
+    const sent = fake.from.mock.results.flatMap(({ value }, call) => (fake.from.mock.calls[call][0] === 'rounds' ? value.upsert.mock.calls.flatMap(([rows]: [Record<string, unknown>[]]) => rows) : []));
+    expect(sent).toEqual([expect.objectContaining({ id: 'r1', status: 'completed', started_at: 2 })]);
+    expect(Object.keys(sent[0])).not.toEqual(expect.arrayContaining(['updated_at']));
+  });
+
+  it.each([
+    ['no record of a sync', null],
+    ["another account's record", { account: 'owner-2', has: snapshotWithGroup() }],
+  ])('deletes nothing with %s, and brings what the phone lacks', async (_name, record) => {
+    const remote = snapshotWithGroup();
+    remote.groups.push({ ...remote.groups[0], id: 'from-another-phone' });
+    mockGetSupabase.mockReturnValue(reconciliationClient(remote) as never);
+    const outcome = await reconcile(snapshotWithGroup(), null, record);
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, phone: { groups: [{ id: 'g1' }, { id: 'from-another-phone' }] } });
   });
 
   it('takes the server’s copy of its own course on a newer version before it pushes, so an approval stays (#381)', async () => {
@@ -443,7 +493,7 @@ describe('reconcile', () => {
     const outcome = await reconcile(local);
 
     if (outcome.status !== 'pushed') throw new Error(outcome.status);
-    expect(outcome.newerCourses).toEqual(['c1']);
+    expect(outcome.phone.courses.map((c) => c.version)).toEqual([2]);
     expect(outcome.own.courses).toEqual([expect.objectContaining({ name: 'Approved name', version: 2 })]);
     expect(outcome.own.tees).toEqual([expect.objectContaining({ slope: 131 })]);
     expect(outcome.own.course_versions).toHaveLength(1);
@@ -468,7 +518,7 @@ describe('reconcile', () => {
     const outcome = await reconcile(local);
 
     if (outcome.status !== 'pushed') throw new Error(outcome.status);
-    expect(outcome.newerCourses).toEqual(['c1']);
+    expect(outcome.own.courses[0].version).toBe(2);
     expect(outcome.own.course_hole_notes).toEqual([note]);
   });
 
@@ -484,7 +534,6 @@ describe('reconcile', () => {
     const outcome = await reconcile(local);
 
     if (outcome.status !== 'pushed') throw new Error(outcome.status);
-    expect(outcome.newerCourses).toBeUndefined();
     expect(outcome.own.courses).toEqual([course]);
     const pushed = fake.from.mock.results
       .map((r) => r.value as ReturnType<typeof query>)
@@ -573,6 +622,8 @@ describe('reconcile', () => {
       expect.any(Object),
     );
     expect(outcome.status === 'pushed' && outcome.own.groups.map((g) => g.id)).toEqual(['g1']);
+    // Her day isn't this account's, and stays on the phone.
+    expect(outcome.status === 'pushed' && outcome.phone.rounds.map((r) => r.id)).toEqual(['r1']);
   });
 
   /** A server holding these rows, filtering reads as the real one does. Returns every query made of it. */
@@ -613,18 +664,22 @@ describe('reconcile', () => {
         { ...cell('mine', 3, 5), owner_id: me },
         { ...cell('solo', 0, 5), owner_id: me },
       ],
+      round_players: [playing('mine'), playing('solo')].map((row) => ({ ...row, owner_id: me })),
     });
     const local = emptySnapshot();
+    local.groups.push({ id: 'g1' } as never);
     local.outings.push({ id: 'o1', group_id: 'g1', course_id: 'c1' } as never);
     local.rounds.push({ id: 'mine', outing_id: 'o1' } as never, { id: 'solo', outing_id: null } as never);
+    local.round_players.push(playing('mine'), playing('solo'));
+    // Only the round nobody shares was on the phone, with its 5, when it last synced.
+    const record = { ...emptySnapshot(), rounds: [{ id: 'solo', outing_id: null } as never], round_players: [playing('solo')], scores: [cell('solo', 0, 5)] };
     local.scores.push(cell('mine', 0, null), cell('mine', 1, null), cell('mine', 2, null), cell('mine', 3, 4), cell('solo', 0, null));
 
-    const outcome = await reconcile(local);
+    const outcome = await reconcile(local, null, last(record));
 
     const sent = builders.filter(({ table, builder }) => table === 'scores' && builder.upsert.mock.calls.length > 0);
-    // A blank over a blank, a typed score over a score, and a score cleared on a round nobody shares.
+    // A typed score over a score, and a score cleared on a round nobody shares.
     expect(sent[0].builder.upsert.mock.calls[0][0]).toEqual([
-      { ...cell('mine', 2, null), owner_id: me },
       { ...cell('mine', 3, 4), owner_id: me },
       { ...cell('solo', 0, null), owner_id: me },
     ]);
@@ -684,10 +739,12 @@ describe('reconcile', () => {
         outings: [{ id: 'o1', group_id: 'g1', course_id: 'c1', owner_id: me }],
         rounds: [{ id: 'hers', outing_id: 'o1', owner_id: me }],
         scores: [{ ...cell(0, 5), owner_id: me }],
+        round_players: [{ ...playing('hers'), owner_id: me }],
       });
       const local = emptySnapshot();
       local.outings.push({ id: 'o1', group_id: 'g1', course_id: 'c1' } as never);
       local.rounds.push({ id: 'hers', outing_id: 'o1' } as never);
+      local.round_players.push(playing('hers'));
       local.scores.push(cell(0, 4));
       const outcome = await reconcile(local, seenOf([cell(0, 4)]));
       expect(builders.filter((b) => b.table === 'scores').flatMap(({ builder }) => builder.upsert.mock.calls)).toEqual([]);
@@ -723,10 +780,12 @@ describe('reconcile', () => {
           outings: [{ id: 'o1', group_id: 'g1', course_id: 'c1', owner_id: me }],
           rounds: [{ id: 'hers', outing_id: 'o1', owner_id: me }],
           junk: [{ ...claim, owner_id: me }],
+          round_players: [{ ...playing('hers'), owner_id: me }],
         });
         const local = emptySnapshot();
         local.outings.push({ id: 'o1', group_id: 'g1', course_id: 'c1' } as never);
         local.rounds.push({ id: 'hers', outing_id: 'o1' } as never);
+        local.round_players.push(playing('hers'));
         await reconcile(local, seen);
         return builders.filter((b) => b.table === 'junk').flatMap(({ builder }) => builder.delete.mock.calls).length;
       };
@@ -748,7 +807,10 @@ describe('reconcile', () => {
     });
   });
 
-  it('prunes only what it can be sure of on a shared card: not a cell on its own round that this phone may not have seen', async () => {
+  it.each([
+    ['prunes only what this phone had when it last synced on a shared card, and not a cell it may not have seen', true, 3],
+    ['prunes nothing with no record of a sync, a cell this account typed on another phone included', false, 0],
+  ])('%s', async (_name, synced, gone) => {
     const me = 'owner-1';
     const builders = serverHolding({
       outing_members: [{ outing_id: 'o1' }, { outing_id: 'o2' }],
@@ -762,32 +824,44 @@ describe('reconcile', () => {
         { id: 'solo', outing_id: null, owner_id: me },
       ],
       scores: [
-        { round_id: 'mine', player_id: 'p1', hole: 0, strokes: 4, owner_id: me },
-        { round_id: 'hers', player_id: 'p1', hole: 0, strokes: 4, owner_id: me },
-        { round_id: 'solo', player_id: 'p1', hole: 0, strokes: 4, owner_id: me },
+        { ...typed('mine'), owner_id: me },
+        { ...typed('hers'), owner_id: me },
+        { ...typed('solo'), owner_id: me },
+        // On a round neither pull has, such as one from an outing since left.
+        { ...typed('left'), owner_id: me },
       ],
+      round_players: [playing('mine'), playing('solo')].map((row) => ({ ...row, owner_id: me })),
       junk: [{ round_id: 'mine', hole: 0, player_id: 'p1', kind: 'sandie', owner_id: me }],
-      presses: [{ id: 'press', round_id: 'mine', owner_id: me }],
+      presses: [{ ...press, owner_id: me }],
     });
     const local = emptySnapshot();
+    local.groups.push({ id: 'g1' } as never);
     local.outings.push({ id: 'o1', group_id: 'g1', course_id: 'c1' } as never);
     local.rounds.push({ id: 'mine', outing_id: 'o1' } as never, { id: 'solo', outing_id: null } as never);
+    local.round_players.push(playing('mine'), playing('solo'));
+    const record = { ...local, scores: [typed('hers'), typed('solo')], presses: [press] };
+    // With no record a round's set-up is this phone's, whole, so the press is only in question with one.
+    if (!synced) local.presses.push(press);
 
-    const outcome = await reconcile(local);
+    const outcome = await reconcile(local, null, synced ? last(record) : null);
 
     const deleted = (name: string) =>
       builders
         .filter(({ table, builder }) => table === name && builder.delete.mock.calls.length > 0)
         .map(({ builder }) => Object.fromEntries(builder.eq.mock.calls));
     // Their own cell on her card, and a cell cleared on a round nobody shares: both still go.
-    expect(deleted('scores')).toEqual([
-      { round_id: 'hers', player_id: 'p1', hole: 0 },
-      { round_id: 'solo', player_id: 'p1', hole: 0 },
-    ]);
+    expect(deleted('scores')).toEqual(
+      synced
+        ? [
+            { round_id: 'hers', player_id: 'p1', hole: 0 },
+            { round_id: 'solo', player_id: 'p1', hole: 0 },
+          ]
+        : [],
+    );
     expect(deleted('junk')).toEqual([]);
     // Only a cell is kept: a press withdrawn from a shared round still goes.
-    expect(deleted('presses')).toEqual([{ id: 'press' }]);
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 3 });
+    expect(deleted('presses')).toEqual(synced ? [{ id: 'press' }] : []);
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: gone });
   });
 });
 
@@ -843,16 +917,15 @@ describe('reconcile, the bag', () => {
     const { deletes } = recording(remote);
     const outcome = await reconcile(snapshotWithGroup());
     expect(deletes).toEqual([]);
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, own: { clubs: remote.clubs }, clubs: remote.clubs });
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, own: { clubs: remote.clubs }, phone: { clubs: remote.clubs } });
   });
 
-  it("puts a phone's own bag over the account's, and sends a bag with no season", async () => {
+  it("keeps a phone's own clubs beside the account's, and sends a bag with no season", async () => {
     const remote = { ...snapshotWithGroup(), clubs: [club('k9')] };
     const { deletes } = recording(remote);
     const outcome = await reconcile({ ...snapshotWithGroup(), clubs: [club('k1')] });
-    expect(deletes).toEqual(['clubs']);
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 1 });
-    expect(outcome).not.toHaveProperty('clubs');
+    expect(deletes).toEqual([]);
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, phone: { clubs: [club('k9'), club('k1', 1)] } });
 
     const { writes } = recording(emptySnapshot());
     await expect(reconcile({ ...emptySnapshot(), clubs: [club('k1')] })).resolves.toMatchObject({ status: 'pushed' });
@@ -874,8 +947,7 @@ describe('reconcile, the bag', () => {
     const { deletes } = recording(remote);
     const outcome = await reconcile(snapshotWithGroup());
     expect(deletes).toEqual([]);
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, bag_settings: settings('90s') });
-    expect(outcome).not.toHaveProperty('clubs');
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, phone: { bag_settings: settings('90s') } });
   });
 
   it('has nothing to do only when the phone has no usual score either', async () => {
@@ -907,18 +979,16 @@ describe('reconcile, the bag', () => {
     const { deletes } = recording(remote);
     const outcome = await reconcile(snapshotWithGroup());
     expect(deletes).toEqual([]);
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, own: { marks: [mark('m9')] }, marks: [mark('m9')] });
-    expect(outcome).not.toHaveProperty('clubs');
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, own: { marks: [mark('m9')] }, phone: { marks: [mark('m9')] } });
   });
 
-  it("puts a phone's own marks over the account's", async () => {
+  it("keeps a phone's own marks beside the account's", async () => {
     const remote = { ...snapshotWithGroup(), marks: [mark('m9')] };
     const { writes, deletes } = recording(remote);
     const outcome = await reconcile({ ...snapshotWithGroup(), marks: [mark('m1')] });
-    expect(deletes).toEqual(['marks']);
+    expect(deletes).toEqual([]);
     expect(writes).toContainEqual({ table: 'marks', rows: [{ ...mark('m1'), owner_id: 'owner-1' }] });
-    expect(outcome).toMatchObject({ status: 'pushed', deleted: 1 });
-    expect(outcome).not.toHaveProperty('marks');
+    expect(outcome).toMatchObject({ status: 'pushed', deleted: 0, phone: { marks: [mark('m1'), mark('m9')] } });
   });
 });
 

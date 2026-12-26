@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_VERSION, storageNamespace } from '../config/flags';
 import { houseRulesOrDefault } from '../domain/formats';
 import type { AppData, AppSettings, Course, Hole } from '../domain/types';
+import { fromStored, toStored, type LastSynced, type StoredLastSynced } from '../sync/last-synced';
 import type { SeenCells } from '../sync/rows';
 import { DEFAULT_THEME_CHOICE, THEME_ACCENTS, THEME_BASES, type ThemeChoice } from '../theme/themes';
 
@@ -37,7 +38,12 @@ interface StoredPayload {
   seenCells?: SeenCells | null;
   /** Courses the golfer took off their list (#383), still on the phone and in the library. */
   hiddenCourses?: string[];
+  /** In the one blob too: a record saved apart from the documents would read as something deleted, or never had. */
+  lastSynced?: StoredLastSynced | null;
 }
+
+/** A dataset as the store holds it: the record as rows, ready to compare. */
+export type StoredDataset = Omit<StoredPayload, 'lastSynced'> & { lastSynced: LastSynced | null };
 
 export const EMPTY_DATA: Omit<AppData, 'settings'> & {
   activeGroupId: null;
@@ -46,6 +52,7 @@ export const EMPTY_DATA: Omit<AppData, 'settings'> & {
   cardRoundId: null;
   seenCells: null;
   hiddenCourses: string[];
+  lastSynced: null;
 } = {
   groups: [],
   courses: [],
@@ -62,6 +69,7 @@ export const EMPTY_DATA: Omit<AppData, 'settings'> & {
   cardRoundId: null,
   seenCells: null,
   hiddenCourses: [],
+  lastSynced: null,
 };
 
 function dataKey(demoMode: boolean): string {
@@ -83,7 +91,7 @@ function dataKey(demoMode: boolean): string {
  * tournament round (#410) has the older per-round advice marks instead: see
  * `tournamentFromPractice`.
  */
-function migrate(parsed: Partial<StoredPayload>): StoredPayload {
+function migrate(parsed: Partial<StoredPayload>): StoredDataset {
   const rounds = (parsed.rounds ?? []).map((round) => ({
     ...round,
     outingId: round.outingId ?? null,
@@ -126,6 +134,7 @@ function migrate(parsed: Partial<StoredPayload>): StoredPayload {
     cardRoundId: parsed.cardRoundId ?? null,
     seenCells: parsed.seenCells ?? null,
     hiddenCourses: parsed.hiddenCourses ?? [],
+    lastSynced: fromStored(parsed.lastSynced),
   };
 }
 
@@ -171,7 +180,7 @@ const LIBRARY_VERSION = 3;
  * server, so the next push doesn't send them back. The account, its groups and
  * rosters, and the bag stay. A group's default course went with the courses.
  */
-function startAfresh(payload: StoredPayload): StoredPayload {
+function startAfresh(payload: StoredDataset): StoredDataset {
   return {
     ...payload,
     groups: payload.groups.map((group) => ({ ...group, defaultCourseId: null })),
@@ -186,6 +195,7 @@ function startAfresh(payload: StoredPayload): StoredPayload {
     cardRoundId: null,
     seenCells: null,
     hiddenCourses: [],
+    lastSynced: null,
   };
 }
 
@@ -199,7 +209,7 @@ const AUTHOR_VERSION = 5;
  * goes, so the next push doesn't send it as this golfer's own, and the next shared
  * pull brings the organiser's back, marked.
  */
-function unmarkedNotesGo(payload: StoredPayload): StoredPayload {
+function unmarkedNotesGo(payload: StoredDataset): StoredDataset {
   return {
     ...payload,
     courses: payload.courses.map((course) => (course.createdBy === undefined || course.notes.length === 0 ? course : { ...course, notes: [] })),
@@ -213,7 +223,7 @@ function unmarkedNotesGo(payload: StoredPayload): StoredPayload {
  * then does a blob from before the course library start afresh; the demo and a build
  * with no server keep their courses.
  */
-export async function loadDataset(demoMode: boolean, { syncs = false }: { syncs?: boolean } = {}): Promise<StoredPayload> {
+export async function loadDataset(demoMode: boolean, { syncs = false }: { syncs?: boolean } = {}): Promise<StoredDataset> {
   try {
     const raw = await AsyncStorage.getItem(dataKey(demoMode));
     if (!raw) return { version: STORAGE_VERSION, ...EMPTY_DATA };
@@ -230,8 +240,8 @@ export async function loadDataset(demoMode: boolean, { syncs = false }: { syncs?
   }
 }
 
-export async function saveDataset(demoMode: boolean, data: Omit<StoredPayload, 'version'>): Promise<void> {
-  const payload: StoredPayload = { version: STORAGE_VERSION, ...data };
+export async function saveDataset(demoMode: boolean, data: Omit<StoredDataset, 'version' | 'lastSynced'> & Partial<Pick<StoredDataset, 'lastSynced'>>): Promise<void> {
+  const payload: StoredPayload = { version: STORAGE_VERSION, ...data, lastSynced: toStored(data.lastSynced ?? null) };
   await AsyncStorage.setItem(dataKey(demoMode), JSON.stringify(payload));
 }
 

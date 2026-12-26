@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react-native';
 import { makeCourse } from '../../domain/factory';
 import { AppStoreProvider, useStore, type AppStore } from '../AppStore';
 import { saveSettings } from '../persistence';
+import { MemoryServer, type Row } from './memory-server';
 
 /**
  * Erasing, all the way to the server (#514): the store, the sync hook and the push are
@@ -10,59 +11,8 @@ import { saveSettings } from '../persistence';
  * in the course library.
  */
 
-type Row = Record<string, unknown>;
-
-/** What the server holds, by table. Enough of PostgREST for sync: reads filter and page, writes upsert and delete. */
-const mockTables = new Map<string, Row[]>();
-const rowsOf = (table: string): Row[] => mockTables.get(table) ?? [];
-
-function mockQuery(table: string) {
-  const filters: ((row: Row) => boolean)[] = [];
-  let range: [number, number] = [0, Infinity];
-  let write: (() => { message: string } | null) | null = null;
-  const rows = () => mockTables.get(table) ?? [];
-  const matches = (row: Row) => filters.every((f) => f(row));
-  const query = {
-    select: () => query,
-    order: () => query,
-    eq: (column: string, value: unknown) => {
-      filters.push((row) => row[column] === value);
-      return query;
-    },
-    in: (column: string, values: unknown[]) => {
-      filters.push((row) => values.includes(row[column]));
-      return query;
-    },
-    range: (from: number, to: number) => {
-      range = [from, to];
-      return query;
-    },
-    upsert: (incoming: Row[], { onConflict }: { onConflict: string }) => {
-      write = () => {
-        const key = onConflict.split(',');
-        const same = (a: Row, b: Row) => key.every((column) => a[column] === b[column]);
-        mockTables.set(table, [...rows().filter((row) => !incoming.some((next) => same(row, next))), ...incoming]);
-        return null;
-      };
-      return query;
-    },
-    delete: () => {
-      write = () => {
-        // As the foreign keys from rounds and outings do, which don't cascade.
-        const played = (id: unknown) => ['rounds', 'outings'].some((t) => (mockTables.get(t) ?? []).some((row) => row.course_id === id));
-        if (table === 'courses' && rows().some((row) => matches(row) && played(row.id))) return { message: 'violates foreign key constraint' };
-        mockTables.set(table, rows().filter((row) => !matches(row)));
-        return null;
-      };
-      return query;
-    },
-    then: (resolve: (result: { data: Row[] | null; error: { message: string } | null }) => unknown) => {
-      if (write) return Promise.resolve({ data: null, error: write() }).then(resolve);
-      return Promise.resolve({ data: rows().filter(matches).slice(range[0], range[1] + 1), error: null }).then(resolve);
-    },
-  };
-  return query;
-}
+const mockServer = new MemoryServer();
+const rowsOf = (table: string): Row[] => mockServer.rows(table);
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -76,8 +26,8 @@ jest.mock('../../sync/supabase', () => ({
   accountGone: jest.fn(() => Promise.resolve(false)),
   deleteAccount: jest.fn(),
   isSupabaseConfigured: () => true,
-  getSupabase: () => ({ from: (table: string) => mockQuery(table) }),
-  requireUserId: () => Promise.resolve('ann'),
+  getSupabase: () => mockServer,
+  requireUserId: () => Promise.resolve(mockServer.account),
 }));
 
 let store: AppStore;
@@ -109,7 +59,7 @@ async function settle() {
 
 beforeEach(async () => {
   jest.useFakeTimers();
-  mockTables.clear();
+  mockServer.reset();
   await saveSettings({ demoMode: false, activeGroupId: null, activeRoundId: null, activeOutingId: null });
 });
 
@@ -157,7 +107,7 @@ it('leaves a course added on another of the account’s phones in the library at
   });
   await settle();
   await cleanup();
-  mockTables.set('courses', [...rowsOf('courses'), { ...rowsOf('courses')[0], id: 'from-the-other-phone' }]);
+  mockServer.set('courses', [...rowsOf('courses'), { ...rowsOf('courses')[0], id: 'from-the-other-phone' }]);
 
   await open();
 

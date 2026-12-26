@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Course } from '../domain/types';
 import { followRemovals, type CourseRemoval } from './course-removals';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
+import { deletesAnItem } from './diff';
+import type { LastSynced } from './last-synced';
 import { changesAnything, mergeShared } from './merge-shared';
+import { carryingEdits, withRows } from './merge-synced';
 import { applyFollowed, applyMoveNotices, followMoveNotices, keepingPhoneOnly, type MoveNotice } from './move-notices';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents, type SeenCells, type Snapshot } from './rows';
 import { accountGone } from './supabase';
@@ -87,8 +90,14 @@ const PUSH_DELAY_MS = 2500;
 export function useDataSync(options: {
   enabled: boolean;
   documents: Documents;
-  /** Takes the server's copy of what it names: everything, or only the bag. */
-  onAdoptRemote: (documents: Partial<Documents>) => void;
+  /** What the account had when this phone last synced, as the last `onSynced` gave it. In the same render as `documents`, always. */
+  lastSynced: LastSynced | null;
+  /**
+   * A sync went through: the record to save with the documents. First contact also says what
+   * the phone should hold now, as a change to whatever it holds by then. The two are one
+   * update: a record ahead of the documents would read as something deleted here.
+   */
+  onSynced: (record: LastSynced, change?: (now: Documents) => Documents) => void;
   onSharedData: (documents: Documents) => void;
   /** An organiser's account went: applies these to what the store holds, then takes these days from the server. */
   onMoveNotices: (notices: MoveNotice[], taken: Documents) => void;
@@ -99,12 +108,16 @@ export function useDataSync(options: {
   /** The phone has caught up with a pull: to save with the documents. */
   onSeen: (cells: SeenCells) => void;
 }): DataSync {
-  const { enabled, documents, onAdoptRemote, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen } = options;
+  const { enabled, documents, lastSynced, onSynced, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen } = options;
   const [state, setState] = useState<SyncState>(OFF);
 
-  // What we believe the server is holding. Later pushes diff against this to
-  // work out what was deleted, rather than pulling the whole lot again.
-  const serverHas = useRef<Snapshot | null>(null);
+  // What the account had after the last sync. Later pushes diff against this to work out
+  // what was deleted, rather than pulling the whole lot again. It comes from the store, with
+  // the documents it goes with, and `handedOver` is the last one this hook gave it: until
+  // that's back, the two here are from before, and nothing is pushed. Null until this
+  // session's first contact.
+  const record = useRef(lastSynced);
+  const handedOver = useRef<Snapshot | null>(null);
   // The shared outings as last pulled: which of the phone's rows are someone else's.
   const sharedHas = useRef<Snapshot>(emptySnapshot());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,7 +128,7 @@ export function useDataSync(options: {
   const session = useRef(0);
   // The account was deleted on another phone: every write would be refused, so none is tried.
   const gone = useRef(false);
-  const adopt = useRef(onAdoptRemote);
+  const synced = useRef(onSynced);
   const shared = useRef(onSharedData);
   const moved = useRef(onMoveNotices);
   const removed = useRef(onCourseRemovals);
@@ -124,14 +137,24 @@ export function useDataSync(options: {
   const latest = useRef(documents);
 
   useEffect(() => {
-    adopt.current = onAdoptRemote;
+    synced.current = onSynced;
+    record.current = lastSynced;
     shared.current = onSharedData;
     moved.current = onMoveNotices;
     removed.current = onCourseRemovals;
     seenLast.current = seen;
     caughtUp.current = onSeen;
     latest.current = documents;
-  }, [onAdoptRemote, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen, documents]);
+  }, [onSynced, lastSynced, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen, documents]);
+
+  /** Writes down what a sync that began with `began` as the record left the account with. */
+  const keep = useCallback((began: LastSynced | null, account: string, has: Snapshot, change?: (now: Documents) => Documents) => {
+    handedOver.current = has;
+    // Erased while the sync was running: this record isn't one to save either, and what the
+    // account had goes with the rest at the next push rather than onto the phone.
+    if (record.current?.erased && !began?.erased) synced.current({ account, has, erased: true });
+    else synced.current({ account, has }, change);
+  }, []);
 
   const fail = useCallback(async (error: unknown, stillOn: () => boolean) => {
     const failed = await syncFailure(error);
@@ -166,52 +189,38 @@ export function useDataSync(options: {
     return { ...followed, ...removing };
   }, []);
 
-  // Pull, and either adopt what is there or send ours up.
-  const contact = useCallback(async (held: Documents, stillOn: () => boolean) => {
+  // Pull, and either adopt what is there or put it together with what the phone has. `began`
+  // is the record as it was when `held` was read. Hands back this account's rows as they now
+  // stand on the server, or null if sync went off.
+  const contact = useCallback(async (held: Documents, began: LastSynced | null, stillOn: () => boolean): Promise<Snapshot | null> => {
     const local = toRows(held);
-    const outcome = await reconcile(local, seenLast.current);
-    if (!stillOn()) return;
+    const outcome = await reconcile(local, seenLast.current, began && !began.erased ? began : null);
+    if (!stillOn()) return null;
     sharedHas.current = outcome.shared;
-    if (outcome.status === 'adopted-remote') {
-      serverHas.current = outcome.snapshot;
-      adopt.current(keepingPhoneOnly(held, adoptedSeason(outcome.snapshot, outcome.shared)));
-    } else {
-      serverHas.current = outcome.status === 'pushed' ? outcome.own : local;
-      if (outcome.status === 'pushed' && outcome.newerCourses?.length) {
-        // Its own courses the server has on a newer version, as approved (#381), merged into
-        // what the store holds now, not what it held when this began.
-        const ids = new Set(outcome.newerCourses);
-        const newer = { ...NOTHING_TAKEN, courses: fromRows(outcome.own).courses.filter((course) => ids.has(course.id)) };
-        const merged = mergeShared(latest.current, newer);
-        if (changesAnything(latest.current, merged)) shared.current(merged);
-      }
-      if (outcome.status === 'pushed' && (outcome.clubs || outcome.bag_settings || outcome.marks)) {
-        const taken = fromRows({
-          ...emptySnapshot(),
-          clubs: outcome.clubs ?? [],
-          bag_settings: outcome.bag_settings ?? [],
-          marks: outcome.marks ?? [],
-        });
-        adopt.current({
-          ...(outcome.clubs ? { clubs: taken.clubs } : {}),
-          ...(taken.usualScore ? { usualScore: taken.usualScore } : {}),
-          ...(outcome.marks ? { marks: taken.marks } : {}),
-        });
-      }
+    const { account } = outcome;
+    if (outcome.status === 'nothing-to-do') {
+      keep(began, account, local);
+      return local;
     }
-  }, []);
+    const [has, holds] =
+      outcome.status === 'adopted-remote'
+        ? [outcome.snapshot, keepingPhoneOnly(held, adoptedSeason(outcome.snapshot, outcome.shared))]
+        : [outcome.own, withRows(held, outcome.phone)];
+    keep(began, account, has, (now) => carryingEdits(held, now, holds));
+    return has;
+  }, [keep]);
 
-  // First contact: pull, and either adopt what is there or send ours up.
-  // Signing out or switching to demo data drops the belief about the server,
-  // so the next sign-in starts with a pull rather than a blind push.
+  // First contact, when the app starts or someone signs in. Signing out or switching to demo
+  // data ends it, so the next sign-in starts with a pull and not a blind push. The record
+  // stays, for that pull to be compared with.
   useEffect(() => {
     if (!enabled) {
-      serverHas.current = null;
+      handedOver.current = null;
       session.current += 1;
       gone.current = false;
       return;
     }
-    if (serverHas.current) return;
+    if (handedOver.current) return;
 
     let cancelled = false;
     running.current = (async () => {
@@ -220,9 +229,10 @@ export function useDataSync(options: {
       try {
         // The documents as they are now, through the ref: this runs once per
         // session, and the effect below follows the data from then on.
+        const began = record.current;
         const read = await followServer(latest.current, () => !cancelled);
         if (!read) return;
-        await contact(read.held, () => !cancelled);
+        await contact(read.held, began, () => !cancelled);
         if (cancelled) return;
         setState({ status: 'synced', at: Date.now(), message: null });
       } catch (error) {
@@ -249,8 +259,13 @@ export function useDataSync(options: {
         timer.current = setTimeout(push, PUSH_DELAY_MS);
         return;
       }
-      if (!serverHas.current) return;
-      const server = serverHas.current;
+      if (!handedOver.current) return;
+      const began = record.current;
+      if (!began || began.has !== handedOver.current) {
+        timer.current = setTimeout(push, PUSH_DELAY_MS);
+        return;
+      }
+      const server = began.has;
       const started = session.current;
       inFlight.current = true;
       running.current = (async () => {
@@ -260,33 +275,43 @@ export function useDataSync(options: {
           const read = await followServer(documents, stillOn);
           if (!read) return;
           const { held, notices, taken, removals, library } = read;
-          if (held === documents) {
+          let has: Snapshot | null;
+          // The account's other phone may have scored in what this one just deleted, or played
+          // a round with it, and only first contact looks. Erasing means all of it, so it doesn't.
+          const looksFirst = held !== documents || (!began.erased && deletesAnItem(server, toRows(held)));
+          if (!looksFirst) {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
             if (holdsUnseenCourse(held, server, sharedHas.current)) {
               sharedHas.current = await pullSharedOutings(heldCourses(held));
               if (!stillOn()) return;
             }
-            const pushed = await pushChanges(toRows(held), server, sharedHas.current);
+            has = await pushChanges(toRows(held), server, sharedHas.current);
             // Sync went off meanwhile. Writing this down would undo the reset, and
             // coming back on would then skip first contact, trusting a server that
             // a failed account deletion may have emptied.
             if (!stillOn()) return;
-            serverHas.current = pushed;
+            keep(began, began.account, has);
           } else {
-            // Every id it last pushed has moved, so a diff would read each cell as changed
-            // and send a blank over a score it hasn't seen. First contact knows better.
-            await contact(held, stillOn);
-            if (!stillOn()) return;
+            // With move notices, every id it last pushed has moved, so a diff would read each cell
+            // as changed and send a blank over a score it hasn't seen. First contact knows better.
+            has = await contact(held, began, stillOn);
+            if (!has) return;
           }
           // Only now, with this phone's edits safely up, is it safe to let the
           // server's copy of a shared day win.
           sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
           if (session.current !== started) return;
+          // What first contact brought isn't rendered yet, so a merge into `latest` would drop
+          // it, and the next push would read that as deleted here. That push merges instead.
+          if (looksFirst && record.current?.has !== has) {
+            setState({ status: 'synced', at: Date.now(), message: null });
+            return;
+          }
           const incoming = fromRows(sharedHas.current);
           // The store may not have rendered the notices, or the removals, yet.
           const current = followRemovals(applyFollowed(latest.current, notices, taken), removals, library);
-          const merged = mergeShared(current, incoming, createdCourses(serverHas.current));
+          const merged = mergeShared(current, incoming, createdCourses(has));
           if (changesAnything(current, merged)) shared.current(merged);
           caughtUp.current(seenIn(sharedHas.current));
           setState({ status: 'synced', at: Date.now(), message: null });
@@ -303,7 +328,7 @@ export function useDataSync(options: {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [enabled, documents, fail, followServer, contact]);
+  }, [enabled, documents, fail, followServer, contact, keep]);
 
   const settle = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);

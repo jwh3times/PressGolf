@@ -108,8 +108,9 @@ status back. They aren't in the snapshot. Anything the server changes moves the 
 to a new version first, a rename included, and **the highest version wins**:
 `mergeShared` takes the library's copy of a course whose version is newer, the
 account's own included, and first contact takes the server's rows for its own courses
-on a newer version before it pushes (`newerCourses`). On a tie, the phone keeps its
-own. A green placed on someone else's course goes in the draft too, and so does a tee
+on a newer version before it pushes (`mergeSynced`). On a tie, `mergeShared` keeps the
+phone's, and first contact compares each side's greens, map and names with what the
+phone last synced. A green placed on someone else's course goes in the draft too, and so does a tee
 added there, while a tee can't be removed from one. The server stores the versions the phone
 makes, as it stores every id; it doesn't make them itself. Every change makes a
 version, however small, since the phone can't know whether another account has a
@@ -720,16 +721,17 @@ When the two Supabase public variables are present and a user is signed in,
 1. On first contact, it pulls the signed-in account's 26 snapshot tables (its
    own rows only), the outings shared with it, and every course the phone or those
    rows hold or point at (`coursesUsed`), from the [course library](#the-course-library).
-2. A fresh local dataset adopts existing remote data; otherwise the local
-   dataset is pushed. What it adopts (`adoptedSeason`) holds every course the account
+2. A fresh phone, with no data and no [last-synced record](#the-last-synced-record),
+   adopts the account's; a record of nothing, as an erased phone's last push leaves,
+   counts as none. What it adopts (`adoptedSeason`) holds every course the account
    has a hole note on, with the note, whoever added the course and even with no round
    there: the next push would read a note left behind as cleared and delete it (#525).
-   The bag is settled on its own: a phone with no clubs takes
-   the account's, rather than pruning it, and a fresh install keeps clubs typed
-   before signing in when the account has none. The usual score (`bag_settings`)
-   and the marks (`marks`, #296) are settled the same way, each apart from the
+   It keeps clubs typed before signing in when the account has none, and the usual score
+   (`bag_settings`) and the marks (`marks`, #296) the same way, each apart from the
    others (`ON_THEIR_OWN` in `src/sync/remote.ts`). A phone holding only a bag
-   still counts as fresh, so it can never prune a season. On a shared card, first
+   still counts as fresh, so it can never prune a season. Any other phone puts its data
+   and the account's together, by what each changed since the record, and sends only what
+   the account then lacks. On a shared card, first
    contact sends only what this phone changed. A phone that's behind looks just like
    one that edited a cell, so it compares with `seenCells`, the shared scores and
    junk as it last merged them, saved in one blob with its documents so that a phone
@@ -737,21 +739,55 @@ When the two Supabase public variables are present and a user is signed in,
    is read whole. A box still as it was seen isn't sent, a junk claim someone has since
    removed doesn't come back, and they arrive with the next merge. On its own round it
    doesn't prune a score or junk row it never saw, as when a guest who deleted their
-   account left them to the organiser. With no record
+   account left them to the organiser, nor one its account typed on someone else's card
+   from another phone. With no record
    of a box, as the first time a phone gets here, a blank doesn't go up over a score
    and a typed score does. If both sides changed a box, this phone's wins.
 3. Later local changes are debounced for 2.5 seconds, persisted locally first,
    then upserted in parent-before-child order. Only rows that differ from the
-   last known remote snapshot go up (`changedRows`), so an edit sends one
+   last-synced record go up (`changedRows`), so an edit sends one
    score, not the season.
-4. Rows deleted locally are pruned child-first after comparison with the last
-   known remote snapshot, except a course the phone doesn't hold and what belongs
+4. Rows deleted locally are pruned after comparison with the last-synced record:
+   hole notes first, then groups, outings and rounds, each whole, then the rest
+   child-first. A course the phone doesn't hold is left alone, with what belongs
    to it ([below](#searching-the-library)). A hole note is its author's, not the
-   course's, so it's pruned like any other row.
+   course's, so it's pruned whether or not the phone holds its course.
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
    nothing merges it. A timer that fires while another sync is in flight tries again
    rather than being dropped.
+
+<a id="the-last-synced-record"></a>**The last-synced record** (#531,
+[ADR 0002](adr/0002-a-phone-remembers-what-it-last-synced.md)). One account can be on two
+phones, so at first contact something the account has and the phone lacks was either
+deleted here or never here. `lastSynced` (`src/sync/last-synced.ts`) tells them apart. It's
+the account's own rows as the last sync left them, and whose they are, saved as documents
+in the dataset's one blob, and it moves in the same store update as the documents it goes
+with. While the app runs, later pushes diff against it too. One that deletes a group, player,
+outing, round, club, note or mark goes through first contact instead, since the other phone may
+have changed it since (`deletesAnItem`); erasing doesn't, as it means all of it.
+
+`mergeSynced` (`src/sync/merge-synced.ts`) compares the record, the phone and the account
+item by item. A change made on one side stays, a deletion included; if both sides changed
+an item, this phone's wins; and one deleted on one side and changed on the other is kept,
+with the group, players, outing and course it needs. A score box, a junk claim, a Wolf
+pick, a round's status and a round's whole set-up are each one item, as is a player, a
+club, a note, a mark, or an outing with its field and pots. The phone's data is replaced
+item by item, over whatever the golfer has done since it was read (`carryingEdits`).
+
+- With no record, as on the first sync after updating or for another account, nothing is
+  deleted on either side. The phone's copy wins, except that a blank box never replaces a
+  score, and a round takes the account's set-up when that has every player the phone's
+  has and more. If each phone added a different player to one round, this phone's set-up
+  wins, and the other player's scores in it go.
+- An account with no groups, rounds, outings or hole notes looks erased, so nothing leaves
+  the phone and its copy goes back up. One emptied an item at a time looks the same.
+- A course is brought down only when something on the phone needs it, and never leaves the
+  library because a phone lacks it.
+- A group, outing or round is deleted in one request, and the server's cascades take its rows,
+  so a push cut short never leaves a round without its scores, which would read as an edit.
+- Erasing the phone's data stops the record being saved, but the running session keeps it
+  to take that data off the server.
 
 <a id="the-course-library"></a>**The course library** (#378, ADR 0001). A course
 belongs to no account: every signed-in account reads every course, with its tees,
@@ -763,8 +799,10 @@ course's rows stays with the account that created it, which each row records as 
 The phone never mirrors the library: the shared pull fetches the courses it holds or
 its rounds, outings, groups and hole notes point at (`coursesUsed`), and `mergeShared` takes the
 server's copy of each one someone else created, so its creator's change reaches every
-phone that holds it. The courses this account created stay as the phone has them,
-unless the server's copy is on a newer version. A phone's edit to someone else's
+phone that holds it. That merge leaves the courses this account created as the phone has
+them, unless the server's copy is on a newer version; first contact is what brings
+another of the account's phones' greens and map
+([the last-synced record](#the-last-synced-record)). A phone's edit to someone else's
 course is never pushed as rows. Courses
 carry an optional location (`Course.location`; `lat` and `lng`, both or neither).
 
@@ -788,7 +826,7 @@ map and versions (`deletions`, `src/sync/diff.ts`), so a phone that was erased, 
 seen a course added on another of the account's phones, leaves it there (#514). Settings'
 "Erase my data" puts the courses on `hiddenCourses` too, or the account's own would be back
 on the list at the next first contact. The list is the phone's alone (#398). Before a push,
-a course on the phone that neither the last server snapshot nor the last shared pull has
+a course on the phone that neither the last-synced record nor the last shared pull has
 seen, as one just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
 isn't pushed as this account's own. The demo and a build with no server keep the
 hand-typed **Create course**, on the phone only.
@@ -939,7 +977,8 @@ their own membership directly when sharing; a guest joins only through
 
 This path provides local-first scoring, account backup, and shared snapshots.
 It is not currently an instant, conflict-free multi-device feed. A device that
-makes no local change does not continuously pull another phone's edits.
+makes no local change does not continuously pull another phone's edits: it catches up
+with the account's other phones at its next start or sign-in (#528).
 
 ## Password reset and email confirmation
 
@@ -1154,9 +1193,9 @@ so its sync stays in error until the phone holding it pushes first.
 
 **Rows from older builds.** The policies refuse these now. A row of the departing
 account's under someone else's round, outing or group becomes theirs, like a score on
-their card (a mark or a hole note excepted), so a press outlives it, until their phone,
-which never held it, prunes it at first contact. Its own round in someone else's outing
-goes with it. A row of someone else's under the departing account's group goes in their
+their card (a mark or a hole note excepted), so a press outlives it, and their phone,
+which never held it, takes it at first contact like one added on their other phone. Its
+own round in someone else's outing goes with it. A row of someone else's under the departing account's group goes in their
 copy if they get one, and with the parent if they don't; one on its course stays theirs,
 with the course.
 
@@ -1195,10 +1234,12 @@ server holds for that account.
 
 This erase leaves the server alone; Settings', with sync on, reaches it. The next push
 prunes the account's groups, rounds, outings, bag, marks and hole notes, and leaves its
-courses in the [library](#searching-the-library) (#514). Until first contact has
-succeeded since the app opened there is no server snapshot to prune against, so nothing
-is pushed, and the next first contact adopts the account's data back. So it does when
-the app closes before that push.
+courses in the [library](#searching-the-library) (#514). If first contact is still
+running, the push after it does that, and what first contact found doesn't reach the
+phone (#531). If first contact has failed, nothing is pushed, and the next one adopts the
+account's data back. So it does when the app closes before that push. The account's other
+phones don't empty: the next to make first contact sends its own copy back up
+([the last-synced record](#the-last-synced-record)).
 
 The sign-in screen renders before the store exists, so it asks
 `datasetHoldsData(false)` and calls `clearDataset(false)` in

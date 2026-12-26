@@ -181,6 +181,17 @@ As of October 2026:
 - Until a phone on this build has merged a shared card once, it has no record of
   what it last saw there. Its first sync can still send an old score over a newer
   one, and a score or junk claim cleared there while the app was closed comes back.
+- Two phones on one account each keep what the other added or changed
+  ([#531](https://github.com/jwh3times/PressGolf/issues/531)), but a phone catches up
+  only when Press starts or signs in
+  ([#528](https://github.com/jwh3times/PressGolf/issues/528)), and where both changed the
+  same thing, the one that syncs last wins. **Update both phones
+  before opening either:** one still on v1.6.0 or earlier deletes whatever it lacks from
+  the account, and an updated phone then removes it too. The first sync after updating
+  deletes nothing, but where the two phones differ the one syncing keeps its own copy, so
+  a round posted on the other can reopen once, and if each added a different player to the
+  same round, one is dropped from it. This has been checked in Jest and against
+  a local stack, not on two phones.
 - Remote pruning after local deletion and adopting an existing season on a
   fresh physical device are covered by tests, not by a live-device pass.
 - Searching the course library

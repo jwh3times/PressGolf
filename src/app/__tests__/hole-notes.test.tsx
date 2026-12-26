@@ -75,6 +75,7 @@ async function open(screenToShow: React.ReactNode) {
     courses: [course, ...dataset.courses.slice(1)],
     seenCells: null,
     hiddenCourses: [],
+    lastSynced: null,
   });
   const view = await render(
     <AppStoreProvider>

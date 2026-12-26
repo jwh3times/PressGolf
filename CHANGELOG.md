@@ -125,6 +125,21 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   outing you joined keeps the name you joined with. Taking a course off your list doesn't remove
   your hole notes on it: clearing them, **Erase my data** or deleting your account does. What the
   app deletes is unchanged. The privacy policy is effective 24 December 2026.
+- Two phones signed in to one account now keep each other's rounds and changes (#531). Opening
+  Press on a phone that was behind deleted from the account whatever that phone didn't have, so a
+  round posted on one phone could be lost by opening the other. Now each phone remembers what it
+  last synced and gets what the other added.
+  - A change made on one phone stays. Where both changed the same thing, the phone that syncs last
+    wins. Scores are compared box by box, so each phone can fill in different holes of one round.
+  - Something deleted on one phone goes from both, even if it was deleted with no signal. If the
+    other phone has changed or used it since, as by adding a score to that round, it's kept, and
+    deleting it again removes it. The privacy and account-deletion pages say so, and the privacy
+    policy is effective 26 December 2026.
+  - **Update every phone on the account before opening Press on any of them.** One still on 1.6.0
+    or earlier deletes what it lacks, as before. The first sync after updating deletes nothing,
+    though a round posted on the other phone can show as live again, once.
+  - A connection lost while a deletion or **Erase my data** is syncing no longer leaves a round on
+    the account without its scores.
 
 ## [1.6.0] - 2026-11-28
 

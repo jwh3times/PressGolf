@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { withNote } from '../../domain/course-map';
 import { KEYS } from '../diff';
+import type { LastSynced } from '../last-synced';
 import { emptySnapshot, TABLES, toRows, type Documents, type Snapshot } from '../rows';
 import { getSupabase, requireUserId } from '../supabase';
 import { adoptedSeason, useDataSync } from '../useDataSync';
@@ -96,9 +97,14 @@ const flush = async (ms: number) => {
 /** Signs Ben in on a phone with nothing on it, and keeps what the sync hands it as the store does. */
 async function signIn() {
   let held = NOTHING;
+  let lastSynced: LastSynced | null = null;
   const take = (documents: Partial<Documents>) => (held = { ...held, ...documents });
-  const callbacks = { onAdoptRemote: take, onSharedData: take, onMoveNotices: jest.fn(), onCourseRemovals: jest.fn(), onSeen: jest.fn() };
-  const view = await renderHook((documents: Documents) => useDataSync({ enabled: true, documents, seen: null, ...callbacks }), { initialProps: held });
+  const onSynced = (record: LastSynced, change?: (now: Documents) => Documents) => {
+    lastSynced = record;
+    if (change) held = change(held);
+  };
+  const callbacks = { onSynced, onSharedData: take, onMoveNotices: jest.fn(), onCourseRemovals: jest.fn(), onSeen: jest.fn() };
+  const view = await renderHook((documents: Documents) => useDataSync({ enabled: true, documents, lastSynced, seen: null, ...callbacks }), { initialProps: held });
   const sync = async () => {
     await view.rerender(held);
     await flush(4000);
