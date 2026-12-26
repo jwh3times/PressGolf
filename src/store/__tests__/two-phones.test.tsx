@@ -1212,6 +1212,28 @@ describe('a phone left open', () => {
     expect(await both((s) => [carries(s), s.courses[0].notes.map((n) => n.text)])).toEqual([kept, kept]);
   });
 
+  it('keeps a player it removes whose handicap the other has changed since', async () => {
+    const dee = group.players[3].id;
+    await onOpenA(
+      () => on('B', () => store.updatePlayer(group.id, dee, { handicapIndex: 9.1 })),
+      () => store.removePlayer(group.id, dee),
+    );
+    await on('B');
+    expect(await both((s) => playersOf(s).find((p) => p.id === dee)?.handicapIndex)).toEqual([9.1, 9.1]);
+  });
+
+  it('keeps a mark it takes back that the other has said more about since', async () => {
+    const live = await liveOnBoth();
+    await on('A', () => store.markBall(live.id, 0, { position: { lat: 32.9, lng: -117.2 }, accuracy: 4 }, { kind: 'partial' }));
+    await on('B');
+    await onOpenA(
+      () => on('B', () => store.changeMark(store.marks[0].id, { kind: 'green' })),
+      () => store.undoMark(store.marks[0].id),
+    );
+    await on('B');
+    expect(await both((s) => s.marks.map((m) => m.kind))).toEqual([['green'], ['green']]);
+  });
+
   it('still takes everything off the account when it erases, whatever the other did since', async () => {
     const since = newRound();
     await onOpenA(() => on('B', () => store.startRound(since)), () => store.eraseLiveData());
