@@ -46,7 +46,8 @@ player, club, hole note and mark, and on a course its tees together, each green 
   updated phone then reads that as a deletion and removes its own copy. Press can't force an
   update, so testers with two phones update both before opening it.
 - A phone with no record, as on its first sync after updating, deletes nothing on either side. Its
-  copy wins where the two differ, except that a blank never replaces a score.
+  copy wins where the two differ, except that a blank never replaces a score, and a round takes the
+  account's set-up when that has all of this phone's players and more.
 - An account that comes back with no groups, rounds, outings or hole notes removes nothing from a
   phone, and that phone sends its copy back up. Courses don't count, because **Erase my data**
   leaves the ones the account added in the library (#514). So erasing on one phone doesn't empty

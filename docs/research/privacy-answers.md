@@ -216,6 +216,15 @@ today. No screen sends it, so the `mutations` table is empty in practice. Fonts 
 >
 > What the app deletes is unchanged and nothing new is collected, so neither store answer changes.
 
+> **Amended 2026-12-26:** a deletion no longer always reaches the server at the next sync when an
+> account is on more than one phone ([#531](https://github.com/jwh3times/PressGolf/issues/531),
+> `mergeSynced` in `src/sync/merge-synced.ts`). A round, club, player, hole note or mark deleted on
+> one phone is kept if another changed or used it since the two were last in step; deleting it
+> again removes it. The privacy and account-deletion pages now say so. The phone's local copy also
+> holds a record of what the account had at the last sync (`src/sync/last-synced.ts`), which each
+> of the erases above clears with the rest. Nothing new is collected, so neither store answer
+> changes.
+
 ## 2. What the third-party SDKs and services collect themselves
 
 | Party | What it says it collects | Role | Source |
