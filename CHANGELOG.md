@@ -10,6 +10,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [1.7.0] - 2026-12-27
+
 ### Added
 
 - When a course changes while a round is being played on it, as when a stroke-index fix is
