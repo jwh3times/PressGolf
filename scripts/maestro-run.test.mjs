@@ -10,9 +10,10 @@ import test from "node:test";
 // next code listed for that flow in $FAKE_STATE/<flow>.results (0 when none).
 //
 // The code `stall` is an iOS driver that isn't up in time: Maestro 2.10.0 then
-// exits without stopping the xcodebuild it started, which takes the simulator
-// back from whichever attempt runs next (#538). The command lines follow the ones
-// reported in mobile-dev-inc/Maestro#3633, with their paths shortened.
+// exits without stopping the xcodebuild it started, which can take the simulator
+// back from whichever attempt runs next (#538); here it always does. The command
+// lines follow the ones reported in mobile-dev-inc/Maestro#3633, with their paths
+// shortened.
 const FAKE_MAESTRO = `#!/bin/sh
 out=""; dir=""; flow=""
 while [ $# -gt 0 ]; do

@@ -358,7 +358,7 @@ that fails twice fails the run, but the flows after it still run.
 After a failed attempt, `run.sh` stops any iOS driver process left behind.
 Maestro 2.10.0 doesn't stop the `xcodebuild` it started when the driver isn't
 up in time ([reported upstream](https://github.com/mobile-dev-inc/Maestro/issues/3633)),
-and that one would otherwise take the simulator from the retry (#538).
+and that one can otherwise take the simulator from the retry (#538).
 
 Maestro gives its driver a startup window, set by `MAESTRO_DRIVER_STARTUP_TIMEOUT`
 in the workflow: 5 minutes on Android and 15 on iOS. In 12 iOS runs timed between 10 and 27

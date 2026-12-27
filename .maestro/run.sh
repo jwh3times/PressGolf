@@ -20,8 +20,9 @@ output="$2"
 flows="${MAESTRO_FLOWS:-.maestro/flows}"
 
 # When the iOS driver isn't up in time, Maestro exits without stopping the
-# xcodebuild it started. That starts its driver later and takes the simulator
-# from whichever attempt is running by then (#538, mobile-dev-inc/Maestro#3633).
+# xcodebuild it started. That starts its driver later and can take the
+# simulator from whichever attempt is running by then (#538,
+# mobile-dev-inc/Maestro#3633).
 # The name is in the command line of xcodebuild, of the driver in the simulator
 # and of the diagnostics xcodebuild collects. KILL, so none of them can linger
 # into the next attempt. Matches nothing on Android.
