@@ -10,7 +10,9 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ## [Unreleased]
 
-No unreleased changes.
+### Changed
+
+- The app, account deletion, scorecard reading and course lookup now use supabase-js 2.121.0 (#530).
 
 ## [1.7.0] - 2026-12-27
 
