@@ -113,9 +113,9 @@ jobs:
     # Maestro run starts its own XCTest driver, which is the slow part here.
     timeout-minutes: 120
     env:
-      # Cold GitHub-hosted simulators can take several minutes to start XCTest:
-      # close to four minutes on a passing run, and past five on failing ones (#51).
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: 600000
+      # The first XCTest start on a cold GitHub-hosted simulator usually takes
+      # two to five minutes, and on a slow runner more than ten (#51, #538).
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 900000
       IOS_DEVICE: iPhone 17 Pro
       IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-4
     steps:

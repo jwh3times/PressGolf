@@ -8,6 +8,12 @@ import test from "node:test";
 // Stands in for Maestro: records the attempt in the JUnit file it was given,
 // creates the screenshot directory, logs the flow it ran, and exits with the
 // next code listed for that flow in $FAKE_STATE/<flow>.results (0 when none).
+//
+// The code `stall` is an iOS driver that isn't up in time: Maestro 2.10.0 then
+// exits without stopping the xcodebuild it started, which can take the simulator
+// back from whichever attempt runs next (#538); here it always does. The command
+// lines follow the ones reported in mobile-dev-inc/Maestro#3633, with their paths
+// shortened.
 const FAKE_MAESTRO = `#!/bin/sh
 out=""; dir=""; flow=""
 while [ $# -gt 0 ]; do
@@ -23,8 +29,50 @@ count="$FAKE_STATE/$flow.count"
 n=$(cat "$count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$count"
 echo "$flow attempt $n" > "$out"
 echo "maestro $flow" >> "$FAKE_STATE/log"
+if grep -q "^xcodebuild " "$FAKE_STATE/processes" 2>/dev/null; then
+  echo "maestro.DeviceUnreachableException"
+  exit 1
+fi
 code=$(cut -d, -f"$n" "$FAKE_STATE/$flow.results" 2>/dev/null)
+if [ "$code" = stall ]; then
+  cat "$FAKE_STATE/stalled-driver" >> "$FAKE_STATE/processes"
+  exit 1
+fi
 exit "\${code:-0}"
+`;
+
+const STALLED_DRIVER = [
+  "xcodebuild test-without-building -xctestrun /tmp/1/maestro-driver-ios-config.xctestrun -destination id=device-1 -derivedDataPath /tmp/maestro_xctestrunner_xcodebuild_output2",
+  "/CoreSimulator/Devices/device-1/data/Containers/Bundle/Application/3/maestro-driver-iosUITests-Runner.app/maestro-driver-iosUITests-Runner",
+  "/CoreSimulator.framework/Versions/A/Resources/bin/simctl diagnose -l -b --timeout=600 --output=/tmp/maestro_xctestrunner_xcodebuild_output2/Logs/Test/Test-maestro-driver-ios-2026.xcresult/Staging",
+];
+
+// What else is running on the machine, which has to survive.
+const BYSTANDERS = [
+  "sh .maestro/passes.sh ios device-1 /tmp/maestro-ios",
+  "sh .maestro/run.sh device-1 /tmp/maestro-ios/default",
+  "/CoreSimulator/Devices/device-1/data/Containers/Bundle/Application/4/Press.app/Press",
+  "adb shell am instrument dev.mobile.maestro-driver-android",
+];
+
+// Stands in for pkill: drops the processes whose command line matches. Without
+// -f the real one looks at the process name only, so this one matches nothing.
+// These processes outlive any signal but KILL, and an option it doesn't know is an
+// error, since one like -n would leave some of them running.
+const FAKE_PKILL = `#!/bin/sh
+full=no; kill=no; pattern=""
+for arg in "$@"; do
+  case "$arg" in
+    -f) full=yes ;;
+    -KILL|-9) kill=yes ;;
+    -TERM|-INT|-HUP) ;;
+    -*) echo "pkill: unexpected option $arg" >&2; exit 2 ;;
+    *) pattern="$arg" ;;
+  esac
+done
+[ "$full" = yes ] && [ "$kill" = yes ] && grep -Eq -- "$pattern" "$FAKE_STATE/processes" || exit 1
+grep -Ev -- "$pattern" "$FAKE_STATE/processes" > "$FAKE_STATE/kept"
+mv "$FAKE_STATE/kept" "$FAKE_STATE/processes"
 `;
 
 // Stands in for xcrun and adb: logs each call so a test can see when the
@@ -45,7 +93,10 @@ function workspace(flows, results = {}) {
   for (const dir of [bin, state, flowDir]) mkdirSync(dir);
   writeFileSync(path.join(bin, "maestro"), FAKE_MAESTRO);
   for (const tool of ["xcrun", "adb"]) writeFileSync(path.join(bin, tool), FAKE_TOOL(tool));
-  for (const tool of ["maestro", "xcrun", "adb"]) chmodSync(path.join(bin, tool), 0o755);
+  writeFileSync(path.join(bin, "pkill"), FAKE_PKILL);
+  writeFileSync(path.join(state, "stalled-driver"), `${STALLED_DRIVER.join("\n")}\n`);
+  writeFileSync(path.join(state, "processes"), `${BYSTANDERS.join("\n")}\n`);
+  for (const tool of ["maestro", "xcrun", "adb", "pkill"]) chmodSync(path.join(bin, tool), 0o755);
   for (const flow of flows) writeFileSync(path.join(flowDir, `${flow}.yml`), "appId: test\n---\n");
   for (const [flow, codes] of Object.entries(results)) {
     writeFileSync(path.join(state, `${flow}.results`), codes.join(","));
@@ -73,6 +124,7 @@ function workspace(flows, results = {}) {
     run,
     githubEnv: () => readFileSync(githubEnv, "utf8"),
     log: () => (read(path.join(state, "log")) ?? "").split("\n").filter(Boolean),
+    processes: () => (read(path.join(state, "processes")) ?? "").split("\n").filter(Boolean),
     read: (...parts) => read(path.join(output, ...parts)),
     exists: (...parts) => existsSync(path.join(output, ...parts)),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
@@ -97,6 +149,28 @@ test("a first attempt that fails and a retry that passes keeps both reports and 
     assert.ok(run.exists("round", "attempt-1"));
     assert.ok(run.exists("round", "attempt-2"));
     assert.match(run.githubEnv(), /^MAESTRO_ATTEMPT_FAILED=true$/m);
+  } finally {
+    run.cleanup();
+  }
+});
+
+test("a driver that starts too late doesn't take the simulator from the retry", { skip: !hasSh }, () => {
+  const run = runFlows(["card-entry"], { "card-entry": ["stall", 0] });
+  try {
+    assert.equal(run.status, 0, run.stdout);
+    assert.match(run.stdout, /attempt 1 of 2 failed: card-entry/);
+    assert.deepEqual(run.processes(), BYSTANDERS);
+  } finally {
+    run.cleanup();
+  }
+});
+
+test("a driver that starts too late twice doesn't take the simulator from the next flow", { skip: !hasSh }, () => {
+  const run = runFlows(["a-first", "b-second"], { "a-first": ["stall", "stall"] });
+  try {
+    assert.equal(run.status, 1);
+    assert.equal(run.read("b-second", "junit-attempt-2.xml"), null, run.stdout);
+    assert.deepEqual(run.processes(), BYSTANDERS);
   } finally {
     run.cleanup();
   }
