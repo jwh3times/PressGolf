@@ -11,7 +11,7 @@ npm run lint
 npx expo-doctor
 ```
 
-When a change touches `scripts/`, `app.json`, `supabase/config.toml`, `supabase/functions/`, `@supabase/supabase-js`'s version, `skills-lock.json`, `.agents/skills/` or `.claude/agents/`, also run:
+When a change touches `scripts/`, `.maestro/`, `.github/workflows/`, `app.json`, `supabase/config.toml`, `supabase/functions/`, `@supabase/supabase-js`'s version, `skills-lock.json`, `.agents/skills/` or `.claude/agents/`, also run:
 
 ```bash
 npm run test:scripts        # node:test suites for the repository scripts, the generated native config, supabase/config.toml (including that `supabase secrets set` pushes only what it's given) and the Edge Functions' supabase-js pin
@@ -356,9 +356,10 @@ first-attempt failure is still reported as a warning naming the flow. A flow
 that fails twice fails the run, but the flows after it still run.
 
 After a failed attempt, `run.sh` stops any iOS driver process left behind.
-Maestro 2.10.0 doesn't stop the `xcodebuild` it started when the driver isn't
-up in time ([reported upstream](https://github.com/mobile-dev-inc/Maestro/issues/3633)),
-and that one can otherwise take the simulator from the retry (#538).
+When the driver isn't up in time, Maestro 2.10.0 exits without stopping the
+`xcodebuild` it started, which can then take the simulator from the retry (#538).
+[An upstream issue](https://github.com/mobile-dev-inc/Maestro/issues/3633) shows
+the same leftover after the driver is killed mid-flow.
 
 Maestro gives its driver a startup window, set by `MAESTRO_DRIVER_STARTUP_TIMEOUT`
 in the workflow: 5 minutes on Android and 15 on iOS. In 12 iOS runs timed between 10 and 27
@@ -375,8 +376,8 @@ sets `MAESTRO_ATTEMPT_FAILED=true` for the rest of the job. The job uploads the
 output as a `maestro-android` or `maestro-ios` artifact on every run, kept for
 14 days: the report job reads it, and a first attempt that fails before a
 passing retry still leaves its evidence. `npm run test:scripts`
-covers `run.sh` and `passes.sh` against stand-ins for Maestro, `xcrun` and
-`adb`.
+covers `run.sh` and `passes.sh` against stand-ins for Maestro, `xcrun`, `adb`
+and `pkill`.
 
 The flows wait on what is on screen rather than on timing, and check results by
 scrolling to them rather than by asserting on whatever happens to be showing.
