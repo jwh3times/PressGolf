@@ -52,16 +52,25 @@ const BYSTANDERS = [
   "sh .maestro/passes.sh ios device-1 /tmp/maestro-ios",
   "sh .maestro/run.sh device-1 /tmp/maestro-ios/default",
   "/CoreSimulator/Devices/device-1/data/Containers/Bundle/Application/4/Press.app/Press",
+  "adb shell am instrument dev.mobile.maestro-driver-android",
 ];
 
 // Stands in for pkill: drops the processes whose command line matches. Without
 // -f the real one looks at the process name only, so this one matches nothing.
+// These processes outlive any signal but KILL, and an option it doesn't know is an
+// error, since one like -n would leave some of them running.
 const FAKE_PKILL = `#!/bin/sh
-full=no; pattern=""
+full=no; kill=no; pattern=""
 for arg in "$@"; do
-  case "$arg" in -f) full=yes ;; -*) ;; *) pattern="$arg" ;; esac
+  case "$arg" in
+    -f) full=yes ;;
+    -KILL|-9) kill=yes ;;
+    -TERM|-INT|-HUP) ;;
+    -*) echo "pkill: unexpected option $arg" >&2; exit 2 ;;
+    *) pattern="$arg" ;;
+  esac
 done
-[ "$full" = yes ] && grep -Eq -- "$pattern" "$FAKE_STATE/processes" || exit 1
+[ "$full" = yes ] && [ "$kill" = yes ] && grep -Eq -- "$pattern" "$FAKE_STATE/processes" || exit 1
 grep -Ev -- "$pattern" "$FAKE_STATE/processes" > "$FAKE_STATE/kept"
 mv "$FAKE_STATE/kept" "$FAKE_STATE/processes"
 `;
