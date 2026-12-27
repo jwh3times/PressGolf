@@ -19,6 +19,16 @@ device="$1"
 output="$2"
 flows="${MAESTRO_FLOWS:-.maestro/flows}"
 
+# When the iOS driver isn't up in time, Maestro exits without stopping the
+# xcodebuild it started. That starts its driver later and can take the
+# simulator from whichever attempt is running by then (#538).
+# The name is in the command line of xcodebuild, of the driver in the simulator
+# and of the diagnostics xcodebuild collects. KILL, so none of them can linger
+# into the next attempt. Matches nothing on Android.
+stop_leftover_driver() {
+  pkill -KILL -f maestro-driver-ios || true
+}
+
 mkdir -p "$output"
 status=0
 ran=0
@@ -40,6 +50,7 @@ for flow in "$flows"/*.yml; do
     if [ -n "${GITHUB_ENV:-}" ]; then
       echo "MAESTRO_ATTEMPT_FAILED=true" >> "$GITHUB_ENV"
     fi
+    stop_leftover_driver
   done
   [ "$passed" = true ] || status=1
 done
