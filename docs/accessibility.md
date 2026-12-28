@@ -213,7 +213,9 @@ substitute for assistive-technology use on both platforms.
   text under the switch while it's off.
 - Club suggestions (#146) are text: the Score screen's line is one button whose
   name reads the club, the aim and the odds, and the hole map's card says the
-  same in sentences. The shot-pattern oval is decorative. The lie and the usual
+  same in sentences. The button has a minimum height of 48 even when it says
+  only **Mark the green for suggestions**. Jest checks that minimum on Score
+  (#541). The shot-pattern oval is decorative. The lie and the usual
   score are radio groups, read as checked or not.
 - Drawing out-of-bounds lines is pointer-only: the points go where the map is
   tapped, and there is no other way to place them. Choosing, limiting and
