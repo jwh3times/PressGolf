@@ -91,8 +91,8 @@ fails when the two differ.
 From the repository root. It sets `package.json` and its lockfile, through `npm version`, and
 `app.json`'s `expo.version`; a second run with the same version changes nothing. Prepare release runs
 it. Use it by hand for a release cut without the workflow. Settings shows the version, so run
-`npm run test:web:update` after the bump and commit every baseline it rewrites under
-`tests/web/__snapshots__/`.
+`npm run test:web:update` after the bump. Review every PNG and `.aria.yml` it rewrites under
+`tests/web/__snapshots__/` and commit all the baselines changed by the version bump.
 
 ## Ask before bumping
 
