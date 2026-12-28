@@ -240,7 +240,11 @@ tapping through the app, as a user would. On each screen it checks three things:
    is a real change, never a flake to re-run. Before the capture,
    `expectScreen` redraws every `backdrop-filter` (the tab bar's glass): after
    a tab switch Chromium can otherwise keep the glass's corners as drawn over
-   the previous tab, which failed about one run in four.
+   the previous tab, which failed about one run in four. After a tap on a
+   scrolling screen, align a known element with the bottom of the viewport
+   using `scrollIntoView({ block: 'end' })` before capture, as in
+   `tests/web/erase.spec.ts`, since `scrollIntoViewIfNeeded()` can leave an
+   already visible element at a different height on each run.
 2. **Accessibility tree.** It must match `<screen>.aria.yml`: every role, name
    and state, as a screen reader reads it. Playwright lets extra elements through,
    so a new control passes without being recorded, and plain `--update-snapshots`
