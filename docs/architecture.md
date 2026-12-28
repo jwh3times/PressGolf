@@ -1096,9 +1096,10 @@ two jobs:
   signal or any other answer leaves the plain error. In that state Settings' sync
   card says the account was deleted on another phone, that nothing on this phone
   will be backed up and that its data stays here, and points to **Sign out**, and
-  sync sends nothing more until it goes off (#486). It's signed out when its
-  token runs out and the refresh is refused: `auth-js` keeps a session while its
-  access token still works. The data then stays on the phone behind the sign-in
+  sync sends nothing more until it goes off (#486). In `auth-js`, `getUser`
+  clears the session on `session_not_found` but keeps it on `user_not_found`.
+  The phone stays signed in until the golfer signs out or the server refuses
+  a token refresh. The data then stays on the phone behind the sign-in
   screen, which offers to erase it: see
   [Erasing a signed-out phone](#erasing-a-signed-out-phone). A phone that lost the
   reply can also finish by trying again.
