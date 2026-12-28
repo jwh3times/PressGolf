@@ -65,6 +65,8 @@ review covers a grouped PR:
   `@expo-google-fonts/*`, babel-preset-expo or jest-expo. Such a PR comes from outside the version
   updates' rules, as #197 did: to remove a transitive dependency it moved expo-router from 57.0.29
   to 58.0.28 with `expo` left on 57. Investigate it on any bump.
+- **Supabase CLI (`supabase`), any bump mentioning `db push`, `functions deploy` or `start`
+  in the release notes.** Check the notes even for patches and minors (#537).
 - **`@playwright/test`, any bump.** It is pinned exactly, and CI's UI job is red until `ci.yml`
   moves with it (Playbook; #169, #343).
 - **`@supabase/supabase-js`, any bump.** The Edge Functions pin it too, and `npm run test:scripts`
@@ -197,12 +199,14 @@ review covers a grouped PR:
   without Deno 2 on this machine, the push report says it did not run. For a major, also read the
   migration guide, check `src/sync/` (the client and the sync calls), and run
   `npm run test:coverage`; the integration tests run in CI's sync job.
-- **Supabase CLI (`supabase`) major:** read the release notes for every flag the `migrate` job
-  (`db push --yes --remote=…`, `functions deploy "$function" --yes --remote=… --use-api` for each
-  function), the
-  sync job (`supabase start -x …`) and the `db:*` scripts use, and for `supabase/config.toml` keys
-  and local environment variables in `docs/development.md`. CI green does not cover the `migrate`
-  job (Grounding facts), so name the first `migrate` run after the merge as the real check (#276).
+- **Supabase CLI (`supabase`):** check the release notes on every bump. For a major or any release
+  that mentions `db push`, `functions deploy` or `start`, compare the changes with the flags in
+  `migrate` (`db push --yes --remote=…` and `functions deploy "$function" --yes --remote=… --use-api`),
+  the sync job (`supabase start -x …`) and the `db:*` scripts. Check `supabase/config.toml` keys
+  and the local environment variables in `docs/development.md` too. PR checks exercise the CLI only
+  against a local stack.
+  Name the first `migrate` run on `main` after the merge as the check for the production commands
+  (#276, #537).
 - **GitHub Actions (`actions` group):** each action is pinned by SHA, so read the release notes for
   the version in the comment. NEEDS EFFORT only when a removed or renamed input, or a changed
   default, reaches a `with:` input; name the step. The inputs in use: `actions/checkout`

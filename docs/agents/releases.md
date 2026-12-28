@@ -11,8 +11,8 @@ Ordinary merges leave the version alone, so they get no tag, no Release and no s
 
 ### Versions
 
-- **App version**: `1.4.0`, the SemVer release line, chosen by a release. It is `package.json`'s
-  `version` and `app.json`'s `expo.version`, which the stores show.
+- **App version**: each release sets `version` in `package.json` and `expo.version` in
+  `app.json` to the same SemVer value. The stores show this version.
 - **Build number**: the iOS build number and Android version code under an app version. EAS assigns
   them (`eas.json`: `appVersionSource: "remote"`, `autoIncrement: true`), so a store build needs no
   commit of its own, and a rebuilt release gets a new one.
@@ -53,7 +53,7 @@ revisit this.
 
 ### Setup
 
-Two credentials, both set up by the maintainer (#324, #325; the steps are in each issue):
+The maintainer sets up two credentials.
 
 - **The release App**, a GitHub App installed on this repository only, with read and write access to
   contents and pull requests. Its client ID is the repository secret `RELEASE_APP_CLIENT_ID`. Its
@@ -63,7 +63,15 @@ Two credentials, both set up by the maintainer (#324, #325; the steps are in eac
   repository secret; Prepare release still runs, since it is dispatched from `main`. The
   environment, its policy and the secret are set in repository settings, not in code. Both are
   read only by Prepare release.
-- **`EXPO_TOKEN`**, an Expo robot user's access token with access to the project, in the `production`
+
+  A bad key fails **Prepare release** at **Token from the release App**. To replace it,
+  generate a new private key on the App's settings page. From the repository root in Bash,
+  run `gh secret set RELEASE_APP_PRIVATE_KEY --env release < path/to/downloaded-key.pem`
+  with the downloaded file's path. Save the file as an attachment in the password manager
+  so it keeps the line breaks that a password field drops. Confirm the new key works
+  before removing the old key.
+
+- **`EXPO_TOKEN`** (#325), an Expo robot user's access token with access to the project, in the `production`
   environment, read only by **Store build**. The App Store Connect API key and the Play service
   account are already held on EAS (`docs/development.md`), so no store credential is in GitHub.
 
@@ -82,9 +90,9 @@ fails when the two differ.
 
 From the repository root. It sets `package.json` and its lockfile, through `npm version`, and
 `app.json`'s `expo.version`; a second run with the same version changes nothing. Prepare release runs
-it; by hand, it's for a release cut without the workflow. Settings shows the version, so the web
-suite's Settings baselines change with it: run `npm run test:web:update` after the bump and commit the
-`settings-account` and `theme-settings` baselines it rewrites.
+it. Use it by hand for a release cut without the workflow. Settings shows the version, so run
+`npm run test:web:update` after the bump. Review every PNG and `.aria.yml` it rewrites under
+`tests/web/__snapshots__/` and commit all the baselines changed by the version bump.
 
 ## Ask before bumping
 

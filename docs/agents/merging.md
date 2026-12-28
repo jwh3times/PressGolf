@@ -94,6 +94,12 @@ and what has gone wrong.
   whether it reaches the app bundle, and whether a patch exists, then recommend. Alerts with no
   patch that reach only developer tooling stay open, so Dependabot opens the fix PR when a patch is
   published. Keep alert detail out of public issues.
+- **Dependabot's update job can fail on `main` with `security_update_not_possible`.** A patched
+  version exists, but another package's version range prevents Dependabot from installing it.
+  This job runs separately from CI. If the version range was already in place, the merge
+  that triggered the job didn't cause the failure.
+  Rerunning the job won't help. The update can proceed once the blocking package allows the
+  patched version.
 
 ## Store builds
 
