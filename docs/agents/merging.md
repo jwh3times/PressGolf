@@ -120,7 +120,9 @@ and what has gone wrong.
   not a result: find the merge's CI run (`gh run list --commit <merge sha>`) and poll it until it
   completes, then read the job (seen on #481, 2026-12-09).
 - On a merge that changes `site/`, the `Workers Builds: pressgolf-site` check on the merge commit
-  (`land.mjs runs --check "Workers Builds: pressgolf-site"`): Cloudflare's Workers Builds deploys
-  the support site, and reports that check, only when a push to `main` touches its build watch path,
-  `site/*` ([Support and privacy site](../testing-and-ci.md#support-and-privacy-site)). A merge that
+  (`land.mjs runs --check "Workers Builds: pressgolf-site"`): on `main`, Cloudflare's Workers Builds
+  deploys the support site and reports the check only when the push touches its build watch path,
+  `site/*` ([Support and privacy site](../testing-and-ci.md#support-and-privacy-site)). On any other
+  branch, every push reports the same check for a Preview, even if it leaves `site/` untouched.
+  A green check on the PR head confirms only that the Preview built. A merge that
   leaves `site/` alone deploys nothing there, so there is nothing to wait for.
