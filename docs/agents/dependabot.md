@@ -25,8 +25,8 @@ with the jest-expo preset, plus a Playwright web suite for screenshots and acces
   `npm run test:scripts`, the changelog check, the agent, skill and docs checks, and "Expo SDK
   agrees with itself", `npx expo-doctor`.
 - **Expo production bundle:** `npx expo export --platform all`.
-- **UI regression and accessibility:** runs in `mcr.microsoft.com/playwright:v1.66.0-noble`, checks
-  that the installed `@playwright/test` is 1.66.0 ("Playwright matches its container"), exports
+- **UI regression and accessibility:** runs in `mcr.microsoft.com/playwright:v1.66.1-noble`, checks
+  that the installed `@playwright/test` is 1.66.1 ("Playwright matches its container"), exports
   the web build, and runs `npx playwright test`.
 - **Migrations and row-level security:** a `postgres:16` service, the migrations applied with
   `psql`, then `supabase/ci/rls-test.sql`.
@@ -122,8 +122,8 @@ review covers a grouped PR:
   jest-environment-jsdom, jest-snapshot and `@jest/globals` at `^30.0.0`. A jest major is NEEDS
   EFFORT until the jest-expo of a later SDK needs it; cite jest-expo's ranges from
   `package-lock.json`.
-- **`@playwright/test` is pinned to exactly 1.66.0, and the UI job runs in
-  `mcr.microsoft.com/playwright:v1.66.0-noble`.** A bump that does not also change that image tag
+- **`@playwright/test` is pinned to exactly 1.66.1, and the UI job runs in
+  `mcr.microsoft.com/playwright:v1.66.1-noble`.** A bump that does not also change that image tag
   and the version in the "Playwright matches its container" step fails that step by design
   (`docs/testing-and-ci.md`). `scripts/test-web.mjs` derives its image from the installed version,
   so only `ci.yml` needs the edit.
@@ -134,13 +134,13 @@ review covers a grouped PR:
 - **The `postgres:16` service in the database job is a throwaway CI database**, and
   `.github/dependabot.yml` has no docker ecosystem, so a Postgres data-directory hazard does not
   apply here. Production is the hosted Supabase project, migrated by the `migrate` job.
-- **The changelog and patch-coverage steps say nothing about the dependency, except a supabase-js
-  bump's.** The changelog step requires an `Unreleased` entry only for a change under `src`,
-  `site`, `supabase/migrations` or `supabase/functions` (its `--source` paths in `ci.yml`), and
-  Dependabot's own commit changes only `package.json`, `package-lock.json` or the workflows. A
-  supabase-js bump's pin fix changes `supabase/functions`, so that fix also adds an entry under
-  `## [Unreleased]` in `CHANGELOG.md`, never a `changelog.d/` fragment (#429). Patch coverage
-  measures `src/` only (`collectCoverageFrom`), so it finds no new source lines and passes.
+- **Changelog and patch coverage check fixes pushed to the branch.** Dependabot itself changes
+  only the manifests, lockfile or workflows. A fix under `src/`, `site/`, `supabase/migrations/`
+  or `supabase/functions/` (the `--source` paths in `ci.yml`) also needs an entry under
+  `## [Unreleased]` in `CHANGELOG.md`. That includes the supabase-js pin fix (#429) and the
+  fast-check 5 test edits under `src/` (#509). Patch coverage uses `collectCoverageFrom` in
+  `package.json`, which excludes `__tests__/` from `src/`, so a test-only fix adds no lines
+  to measure.
 - **`native-e2e.yml`'s iOS job runs on `macos-latest`**; every other job runs on `ubuntu-latest`.
 
 ## Playbook
@@ -165,12 +165,21 @@ review covers a grouped PR:
   on its own branch from `main`: `npx expo install --fix` (it can exit 1 the first time and succeed
   on a second), `npx expo-doctor`, `npm run test:web`, then a `deps:` PR; once it merges, catch the
   blocked branches up (`docs/agents/merging.md`). Dependabot does not open these.
-- **`@playwright/test` bump:** the fix is to change both `1.66.0`s in `ci.yml` to the new version:
-  the UI job's `container.image` tag and the version in "Playwright matches its container". That
-  turns the UI job's version step green (#169, #343).
+- **`@playwright/test` bump:** replace `1.66.1` with the new version in both places in
+  `ci.yml`. Update the UI job's `container.image` tag and the expected version in
+  "Playwright matches its container" together (#169, #343).
 - **`@axe-core/playwright` bump:** a new axe rule fails the UI job on existing controls. The fix is
   in the app's accessible names and the web baselines (`npm run test:web:update`), so it is a code
   change for the user to review, not a mechanical one (#169).
+- **A development dependency goes ESM-only in a major release.** If `npm run test:coverage`
+  fails with `Must use import to load ES Module`, add the package to the `transformIgnorePatterns`
+  allow-list in the `jest` block of `package.json`. `jest.integration.config.js` reuses it.
+  Then check the migration guide for API changes. In fast-check 5 (#509), `fc.assert` always
+  returns a promise. Await each call in an `async` test or a broken property can crash the
+  Jest worker without naming the test. Break one invariant deliberately, confirm the expected
+  test fails by name, then restore the invariant and rerun the test.
+- **Before pushing any fix to a Dependabot branch**, run the Changelog step from `ci.yml`
+  alongside the gates above.
 - **TypeScript or oxlint major:** run `npx tsc --noEmit` and `npx oxlint`, and cite the compiler
   flag or rule change against `tsconfig.json` or `.oxlintrc.json`. A red oxlint run on a Dependabot
   PR can be stale: Dependabot may pull a newer patch that clears it, as oxlint 1.92.0 dropped a
