@@ -56,7 +56,9 @@
   **When:** accessible names, roles or layout branches change (`src/app/`, `src/components/`),
   `.maestro/a11y-allowlist.json` or `scripts/a11y-lint.mjs` changes, or a manual pass completes.
 - `docs/research/*.md` — dated research notes for an issue (#151–#153), each with its sources and
-  the date they were read. `amend-only`.
+  the date they were read. `amend-only`. **When:** amend
+  `docs/research/privacy-answers.md` when what the app collects, sends or keeps
+  changes, or when the way a golfer deletes that data changes.
 - `SECURITY.md` — reporting route, supported version, security model (RLS, demo isolation, public
   client config), repository controls. **When:** RLS policies or their assertion count
   (`supabase/ci/rls-test.sql`), auth or secret handling, `EXPO_PUBLIC_` configuration, a
