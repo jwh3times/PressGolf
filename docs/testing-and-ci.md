@@ -200,7 +200,8 @@ Cloudflare's Workers Builds deploys it on a push to `main`, not this repo's CI.
 The Worker is `pressgolf-site` (the `name` in `site/wrangler.jsonc` must match
 it), its root directory is `site`, its deploy command is `npx wrangler deploy`,
 and its build watch path is `site/*`. Pushes to other branches build a Preview
-with `npx wrangler preview`, which needs the (empty) `previews` block in the
+even when no files in that path changed. The Preview command,
+`npx wrangler preview`, needs the (empty) `previews` block in the
 config. `pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
@@ -240,7 +241,11 @@ tapping through the app, as a user would. On each screen it checks three things:
    is a real change, never a flake to re-run. Before the capture,
    `expectScreen` redraws every `backdrop-filter` (the tab bar's glass): after
    a tab switch Chromium can otherwise keep the glass's corners as drawn over
-   the previous tab, which failed about one run in four.
+   the previous tab, which failed about one run in four. After a tap on a
+   scrolling screen, align a known element with the bottom of the viewport
+   using `scrollIntoView({ block: 'end' })` before capture, as in
+   `tests/web/erase.spec.ts`, since `scrollIntoViewIfNeeded()` can leave an
+   already visible element at a different height on each run.
 2. **Accessibility tree.** It must match `<screen>.aria.yml`: every role, name
    and state, as a screen reader reads it. Playwright lets extra elements through,
    so a new control passes without being recorded, and plain `--update-snapshots`
