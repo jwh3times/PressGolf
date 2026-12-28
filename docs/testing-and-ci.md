@@ -200,7 +200,8 @@ Cloudflare's Workers Builds deploys it on a push to `main`, not this repo's CI.
 The Worker is `pressgolf-site` (the `name` in `site/wrangler.jsonc` must match
 it), its root directory is `site`, its deploy command is `npx wrangler deploy`,
 and its build watch path is `site/*`. Pushes to other branches build a Preview
-with `npx wrangler preview`, which needs the (empty) `previews` block in the
+even when no files in that path changed. The Preview command,
+`npx wrangler preview`, needs the (empty) `previews` block in the
 config. `pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
