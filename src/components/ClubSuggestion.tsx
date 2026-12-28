@@ -272,7 +272,7 @@ export function ClubSuggestionCard({
 
 const useStyles = makeStyles(({ colors, ink, line }) =>
   StyleSheet.create({
-    line: { gap: 2, minHeight: 44, justifyContent: 'center' },
+    line: { gap: 2, minHeight: 48, justifyContent: 'center' },
     card: {
       backgroundColor: colors.cardDeep,
       borderWidth: 1,
