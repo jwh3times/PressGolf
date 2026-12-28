@@ -16,7 +16,7 @@ import { trackedShots, type TrackedInput } from '../domain/tracked-shots';
 import type { Course, LatLng, TeeId, UsualScore } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { makeStyles } from '../theme/theme';
-import { fonts, radius } from '../theme/tokens';
+import { fonts, MIN_TAP_TARGET, radius } from '../theme/tokens';
 import { useAdvice } from './TournamentRound';
 import { Body, Chip, CHIP_ROW_GAP, Eyebrow } from './primitives';
 
@@ -272,7 +272,7 @@ export function ClubSuggestionCard({
 
 const useStyles = makeStyles(({ colors, ink, line }) =>
   StyleSheet.create({
-    line: { gap: 2, minHeight: 48, justifyContent: 'center' },
+    line: { gap: 2, minHeight: MIN_TAP_TARGET, justifyContent: 'center' },
     card: {
       backgroundColor: colors.cardDeep,
       borderWidth: 1,
