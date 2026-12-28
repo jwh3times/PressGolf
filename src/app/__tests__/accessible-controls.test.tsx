@@ -3079,6 +3079,12 @@ describe('tap targets', () => {
   const flat = (element: { props: { style?: unknown } }) =>
     StyleSheet.flatten(element.props.style as StyleProp<ViewStyle>) ?? {};
 
+  it('gives the mark-the-green button a tap target at least 48 high (#541)', async () => {
+    await render(<ScoreScreen />);
+    const button = screen.getByRole('button', { name: 'Club suggestion: Mark the green for suggestions.' });
+    expect(flat(button).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
   it('widens each stepper’s touch area to 48, whatever size it is drawn', async () => {
     let view = await render(<ScoreScreen />);
     expect(screen.getByRole('button', { name: `Increase score for ${names[0]}` }).props.hitSlop).toBe(7);
