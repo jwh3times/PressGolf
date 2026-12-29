@@ -13,6 +13,9 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 ### Changed
 
 - The app, account deletion, scorecard reading and course lookup now use supabase-js 2.121.0 (#530).
+- Contributors using Codex can now review and trust the repository guard in `/hooks` to block
+  risky commands and edits to generated files. The new `/deliver` skill stays off until the
+  maintainer opts in.
 
 ### Fixed
 

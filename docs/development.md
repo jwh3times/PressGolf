@@ -530,9 +530,10 @@ Then run:
 node --env-file=.env scripts/scan-eval/run.ts
 ```
 
-Add `--yes` to skip the question. Node runs the TypeScript as it is: it needs Node
-22.18 or later. An agent's run of it asks you first, `--yes` or not: the guard hook
-lists it under Ask commands in [`docs/agents/guard.md`](agents/guard.md).
+Add `--yes` to skip the script's question. Node runs the TypeScript directly
+and needs version 22.18 or later. The scan eval is an [Ask command](agents/guard.md#ask-commands).
+Claude Code's guard still prompts with `--yes`. Codex lets the command
+through, so use `--yes` only when the maintainer has requested the run.
 
 **What it reports:** for each course card, how many of the values it prints came back right,
 how many blank and how many wrong, its hole count included. Every wrong value is
@@ -851,20 +852,22 @@ without asking: board, field and label listings (`gh project item-list`,
 a script exactly, never `npm run *` or another wildcard that can run arbitrary
 code. Codex has no counterpart list.
 
-**The guard hook.** `.claude/settings.json` also registers `scripts/guard.mjs`
-as two hooks, written there by `scripts/sync-agents.mjs`: a `PreToolUse` hook
-on the shell and edit tools (`Bash`, `PowerShell`, `Edit`, `Write`,
-`MultiEdit`, `NotebookEdit`), and a `PostToolUse` hook on edits (`Write`,
-`Edit`, `MultiEdit`) that runs it with `--post`. Before a call, it denies or
-asks about risky git and `gh` commands (a force-push, a push to this project's
-`main`, discarding uncommitted work), edits to generated or installed skill
-files, and the commands and protected paths this repository adds in
-[`docs/agents/guard.md`](agents/guard.md), which owns that list. It only warns
-about Windows shell hazards. After an edit, it warns when the file now holds a
-NUL byte. A denied command or edit comes from this hook, not from a permission
-prompt: the `permissions` lists above never deny anything. Its own questions
-name the rule's reason. Follow the fix the reason gives rather than adding a
-permission rule. Codex has no counterpart hook.
+**The guard hook.** `npm run sync:agents` registers `scripts/guard.mjs` in
+`.claude/settings.json` and `.codex/hooks.json`. Before a shell command or edit,
+the guard checks for risky Git and `gh` operations, edits to generated or
+installed skills, and [project-specific commands and paths](agents/guard.md).
+Both tools block denials such as force-pushes. For an `ask` rule, such as a
+push to this project's `main`, Claude Code prompts and Codex lets the call
+through. During a delivery run the guard turns each `ask` into a denial.
+
+- **Codex** runs the guard with `--codex` before `Bash` and `apply_patch`.
+  In the trusted project, open `/hooks`, review the command and script, trust
+  the entry and start a fresh session. Repeat when the entry changes.
+  Codex skips untrusted hooks, silently under `codex exec`.
+- **Claude Code** runs the guard before `Bash`, `PowerShell`, `Edit`, `Write`,
+  `MultiEdit` and `NotebookEdit`. It also runs it with `--post` after `Write`,
+  `Edit` and `MultiEdit` to warn about NUL bytes. Follow the fix in the guard's
+  message. Adding a permission rule cannot override a denial.
 
 **`supabase` needs the local stack, with Studio.** It shows as failed until
 `npx supabase start` is up. Reconnect it from `/mcp` in Claude Code, or start a

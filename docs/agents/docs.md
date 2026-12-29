@@ -28,7 +28,7 @@
   **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
   `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
   `.mcp.json`, `.codex/config.toml`, the `permissions.ask` or `permissions.allow` list or the
-  `hooks` in `.claude/settings.json`, or what `scripts/guard.mjs` stops, changes
+  hooks in `.claude/settings.json` or `.codex/hooks.json`, or what `scripts/guard.mjs` stops, changes
   (§ MCP servers); `package.json` scripts or the Expo SDK change; `app.json`'s `android.blockedPermissions` or a plugin's
   permissions change; an env var changes (`.env.op`, `app.config.js`, `EXPO_PUBLIC_` reads in `src/`,
   `process.env` reads in `scripts/`, `Deno.env.get` reads in `supabase/functions/`);
@@ -45,7 +45,7 @@
   (§ Repository layout).
 - `docs/testing-and-ci.md` — local checks, coverage floors, CI jobs, the support site's deploy,
   web UI and native smoke suites, repository protections, manual validation status. **When:**
-  `.github/workflows/`, a test or check script in `package.json`, `coverageThreshold`,
+  `.github/workflows/`, `.oxlintrc.json`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
   `site/wrangler.jsonc`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
   a change starts or stops needing a local check (§ Local checks, the list people follow;

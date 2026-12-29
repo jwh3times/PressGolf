@@ -7,6 +7,12 @@
   },
   "env": { "es2024": true, "node": true },
   "ignorePatterns": ["node_modules", ".expo", "dist", "scripts", "supabase"],
+  "overrides": [
+    {
+      "files": [".agents/skills/deliver/deliver.mjs", ".claude/skills/deliver/deliver.mjs"],
+      "rules": { "no-shadow": "off", "no-useless-escape": "off" }
+    }
+  ],
   "rules": {
     "react/style-prop-object": "off",
     "react/jsx-filename-extension": "off"
