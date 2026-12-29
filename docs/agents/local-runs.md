@@ -24,6 +24,26 @@ Tracked files are LF in the index and CRLF in the working tree (`git ls-files --
 - `npx prettier --check <file>.md` flags every Markdown file in the working tree, untouched ones too.
   For a docs-only change, trust `git diff --check` and `node scripts/check-docs.mjs`.
 
+## Maestro script tests in Codex's sandbox
+
+On the Windows PC, `npm run test:scripts` fails inside Codex's `workspace-write` sandbox: 7 of the
+16 tests in `scripts/maestro-run.test.mjs` read `null` where a JUnit report should be, such as
+`round attempt 3` in "a failure in the default pass still runs the large-text pass, and fails
+overall". Git's `mkdir -p` walks down from `C:\Users\<user>`, which the sandbox denies, so the
+report's folder under `%TEMP%` is never made. **Run the suite outside the sandbox**, by approving
+the command.
+
+CRLF isn't the cause: Git for Windows' `sh` accepts CRLF scripts. On 2026-12-29 (`4f72be4`) the
+same 7 tests failed in the sandbox on CRLF and LF checkouts alike, and all 16 passed on both outside
+it (#556). A failure outside the sandbox, or one that isn't a missing report, is something else. To
+rule line endings out, run the file on LF copies of the same commit. It needs no `node_modules`:
+
+```bash
+git -c core.autocrlf=false worktree add --detach ../PressGolf-lf HEAD   # an unused path
+(cd ../PressGolf-lf && git ls-files --eol '.maestro/*.sh' && node --test scripts/maestro-run.test.mjs)   # expect w/lf
+git worktree remove ../PressGolf-lf
+```
+
 ## Checking a migration before CI
 
 Docker runs on the Windows PC, so a migration and the RLS assertions can be proven before pushing.
