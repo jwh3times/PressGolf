@@ -46,3 +46,5 @@ none
   `npx supabase functions deploy` — they act on a hosted project, the linked production one by
   default, which only CI's `migrate` job changes. A bare `npx supabase db push` targets the local
   stack ([development § Database migrations](../development.md#database-migrations)).
+  Nor `npm run deploy` in `site/`, or `wrangler deploy` without `--dry-run` — they deploy
+  pressgolf.cc, which only Cloudflare's Workers Builds does; `npm run check` there tests the bundle.
