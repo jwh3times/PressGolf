@@ -23,8 +23,9 @@ real account, unrecognised data or anything anyone wants to keep. Never use a te
   guest with an outing. Reuse their email addresses after deletion. Keep passwords, emails,
   confirmation links and outing codes private.
 - For each signup, tap **No account yet? Create one**, enter the disposable credentials and
-  tap **Create account**. Open the newest email, tap **Confirm my email**, then return to
-  Press and **Sign in**. Confirm each new registration, even for a reused address.
+  tap **Create account**. Follow the link in the newest email, then tap **Confirm my email**
+  on the page it opens. Wait for **Your email is confirmed**, return to Press and **Sign in**.
+  Confirm each new registration, even for a reused address.
 - Choose one existing course. In **Settings → Courses**, search by **Course name** and tap
   **Add** on the matching library result whenever that phone needs it. Leave the course
   unchanged. The [course library](../CONTEXT.md) is shared and survives deletion.
@@ -57,8 +58,8 @@ real account, unrecognised data or anything anyone wants to keep. Never use a te
 3. On phone 1, use **Home → Create a group**. Name it `Before deletion` and tap
    **Create group**. Add two fictional players with **Add a player → Add**.
    In **Settings → My bag → Add a club**, use **Another club → Add** to add `Test club`.
-   Add the existing course. From Home tap **Start a round**, select both players and
-   tap **Start**. Open **Score → Whole card**, tap the first player's hole 1 box and
+   Add the existing course. From Home tap **Start a round**, leave both players selected
+   and tap **Start**. Open **Score → Whole card**, tap the first player's hole 1 box and
    enter **4**. Wait for backup.
 4. Sign in as A on phone 2. Check the group, club and round arrive. Use **Settings →
    Round history**, tap the round and choose **Resume** to check the score. Repeat
@@ -101,8 +102,8 @@ real account, unrecognised data or anything anyone wants to keep. Never use a te
 ## 3. Delete guests and keep their scores
 
 On phone 1, as the new A, create group `Test group` with two players, `Red` and `Blue`.
-Add the existing course. Choose **Settings → Set up an outing**, name it `A day`, select
-the course and both players, then tap **Start · 2 out in 1 group**. Wait for backup.
+Add the existing course. Choose **Settings → Set up an outing**, name it `A day`, choose
+the course and leave both players selected. Tap **Start · 2 out in 1 group**. Wait for backup.
 Open **Home → Outing on → Share this outing** and keep the code private.
 
 For each guest on phone 2, register the account, then use **Settings → Join an outing by
@@ -153,9 +154,10 @@ The group is what moves when A goes. A new group on the same course would miss t
    as B on cleared phone 1. Resume the round there and verify **3, 4**. The detached
    `A day` should be absent. Record both results, clear phone 1 between accounts, then
    delete B on phone 2.
-5. **Verify C.** Sign in as C on cleared phone 1. Open **Home → Outing on** and check
-   `C day` shows Red **5**. Add Blue **3** on hole 1 and wait for backup. Sign in as C
-   on cleared phone 2. Check `C day` and **5, 3** arrived there.
+5. **Verify C.** Sign in as C on cleared phone 1. Open **Home → Outing on**, check the
+   outing is `C day`, then open **Group 1 → Whole card**. Check Red **5** on hole 1.
+   Add Blue **3** on that hole and wait for backup. Sign in as C on cleared phone 2.
+   Open the same card and check `C day` and **5, 3** arrived there.
 
 ## 5. Clean up and swap phones
 
