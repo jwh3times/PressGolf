@@ -4,6 +4,10 @@ Accessibility is tested at the component, screen, theme, layout, and physical
 device levels. Automated checks prevent known regressions, but they do not
 substitute for assistive-technology use on both platforms.
 
+For [#215](https://github.com/jwh3times/PressGolf/issues/215), use the
+[account deletion walkthrough and results sheet](account-deletion-device-check.md)
+to check VoiceOver, TalkBack and maximum text size during the two-phone test.
+
 ## Automated guarantees
 
 - Every rendered button in the mounted screen suite has an accessible name.

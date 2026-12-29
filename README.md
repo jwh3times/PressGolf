@@ -99,6 +99,8 @@ edited by hand.
   protected-branch checks, native smoke tests, and deployment controls.
 - [Accessibility](docs/accessibility.md) — automated guarantees, iOS and Android
   device validation, and the manual regression pass.
+- [Account deletion on real phones](docs/account-deletion-device-check.md) — two-phone
+  walkthrough and results sheet for checking deletion and shared outings.
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).
 - [Changelog](CHANGELOG.md) — what each release changed, from `1.0.0`;
   [releases](docs/agents/releases.md) says how one is cut with the Prepare
