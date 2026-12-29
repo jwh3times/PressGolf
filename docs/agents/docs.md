@@ -45,7 +45,7 @@
   (§ Repository layout).
 - `docs/testing-and-ci.md` — local checks, coverage floors, CI jobs, the support site's deploy,
   web UI and native smoke suites, repository protections, manual validation status. **When:**
-  `.github/workflows/`, a test or check script in `package.json`, `coverageThreshold`,
+  `.github/workflows/`, `.oxlintrc.json`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
   `site/wrangler.jsonc`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
   a change starts or stops needing a local check (§ Local checks, the list people follow;
