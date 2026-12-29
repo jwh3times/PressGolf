@@ -120,7 +120,7 @@ figures, are authoritative.
 
 | Check | What it proves |
 |---|---|
-| **Tests, types, lint** | Jest coverage, 90% patch coverage on PRs, TypeScript, Oxlint, repository-script tests, on PRs a `CHANGELOG.md` entry for a change to the app, site, schema or an Edge Function (`docs/agents/releases.md`), generated agent mirrors, shared `AGENTS.md` blocks and guard hooks are current, installed skills match `skills-lock.json` (`check-skills.mjs`), agent and skill sources are tool-neutral, local doc links and anchors resolve and the doc map lists every document (`check-docs.mjs`), and Expo dependency/config compatibility |
+| **Tests, types, lint** | Jest coverage, 90% patch coverage on PRs, TypeScript, Oxlint, repository-script tests, on PRs a `CHANGELOG.md` entry for a change to the app, the site's deployed files, the schema or an Edge Function (`docs/agents/releases.md`), generated agent mirrors, shared `AGENTS.md` blocks and guard hooks are current, installed skills match `skills-lock.json` (`check-skills.mjs`), agent and skill sources are tool-neutral, local doc links and anchors resolve and the doc map lists every document (`check-docs.mjs`), and Expo dependency/config compatibility |
 | **Expo production bundle** | Metro, Babel, assets, and production transforms can export Android and iOS bundles |
 | **UI regression and accessibility** | Each main screen of the web build matches its committed screenshot and accessibility tree, at phone width and at 320 px, and passes axe's WCAG 2.1 A and AA rules |
 | **Sync against a local Supabase stack** | A full season round-trips through the real API. Two accounts can't read or write each other's data through it. A guest joins a shared outing by code and sees that day and nothing else. Members' edits reach each other through the log and live over realtime, and a stranger's don't. An account deletes itself through the real Edge Function, leaving nothing behind; a wrong password, a missing token or another account deletes nothing, and the clean-up function refuses everyone but the service role. A phone that's behind on a shared card doesn't overwrite what another phone typed, and a score typed while away still goes up. A guest deletes their account and the organiser keeps the scores they typed, including on a phone that hadn't seen them, but not the guest's ball marks, which nobody else ever reads. An organiser deletes theirs and nothing of the day remains on the server, while two guests' phones keep it and go on syncing, in a running session, after a restart and after being offline. A guest with a round or outing of their own on that group keeps it on a copy nobody else can see, on which the server and the phone agree about every id, and a third account in that outing keeps syncing on it; the course stays in the course library. An erased phone's push takes its account's season off the server and leaves the courses it added in the library, whole, for a golfer with a round on one. A golfer plays a course someone else created, their push leaves it alone, and its creator's change reaches their phone. Another golfer's filled gap on it goes straight in and their changed par waits as a suggestion, which only an account the service role made admin approves, and the creator's next first contact takes the newer version. A guest's hole note on the organiser's course stays his: his own pull has his note alone, the shared pull hers alone, marked as hers, and neither she nor a golfer in no day of theirs reads his. A golfer's note on a course someone else added, with no round of his there, comes to a fresh phone with its course and is still on the server after that phone's next push; erasing his data takes it off and leaves the course in the library. An account's second phone, opened behind the first, keeps the round posted on the first, takes the first's deletion, and has its own deletion go up; one already in step sends and deletes nothing. A search of the course library finds courses by part of their name, nearest first or by name, with their tees, treats a typed wildcard as a letter, and a course added from it reaches the phone still its creator's. A course's earlier versions, and the version each round started on, come back from the server, and another account reads them with the course. Only an account the service role made admin deletes or merges a library course; a course a round is on can't be deleted, and a phone holding a deleted one drops it and can't push it back. A merge moves the duplicate's rounds onto the kept course's version holding their tees, with its outing and notes, and the phones of both its organiser and a golfer who held it with a note of his own follow it and push cleanly. The real `read-scorecard` function, with its fake model, reads a signed-in golfer's photos into a draft tee card, blank where the card or a check says so, and a finished card's handwritten scores, leaving out a stroke that couldn't be one and flagging a written total that doesn't add up; it refuses no photos, five, no one signed in and a body larger than 4 photos can be; a reading with no card or no scores counts as a scan, one the model never received is given back, and the 11th scan of the day, in either mode, is refused while another account keeps its own 10; no client can read the count or call the functions that keep it. The real `course-lookup` function, with its fake GolfCourseAPI, answers "off" to everything while its switch is off; switched on, it finds the courses a name matches and gives the one picked as a draft with every tee, the women's too, blank where a check says so; it says so when a course has gone or has nothing to make a draft of, fails without saying why when the API can't be reached, refuses a body too long for a name or an id, a question it can't answer and anyone not signed in, and no client can read or turn on its switch. The scan eval (`scripts/scan-eval/run.ts`), run against the local stack as a test account, scores each card against its typed answer, a course card read in tee card mode and a finished card's scores in scores mode in the same run, card by card and in total, with the scores' wrong and filled rates against their bar, and says how many scans are left; with no cards folder, no sign-in, a wrong password or no `--yes` it refuses and spends no scan; at the day's limit it says which cards it didn't send and fails a run that scored nothing. A deleted account's still-valid token can't write, the auth server then says the account is gone and the app's sync names that rather than the refusal, while a refusal on a live account stays a plain error, and an auth user who still has rows can't be deleted. The site's reset and confirmation pages, driven with links the admin API makes: opening a link leaves it usable, a reset makes the new password the one that signs in and signs out every phone, a mismatched or refused password can be retried without spending the link, a used link is refused, and confirming confirms the address |
@@ -183,8 +183,9 @@ rules and the workflow's shape. How a release is cut, and the App's secrets:
 
 `site/` is a Cloudflare Worker that serves [pressgolf.cc](https://pressgolf.cc):
 four static pages in `site/public/`, and the two pages the account emails link
-to, which the Worker renders. There is no build step of the repository's own;
-Wrangler bundles the TypeScript Worker on deploy.
+to, which the Worker renders. Wrangler bundles the TypeScript Worker on deploy. The
+site has its own `package.json`, and its `package-lock.json` pins Wrangler's version.
+Workers Builds installs them; the root `npm ci` doesn't.
 
 | URL | Page |
 |---|---|
@@ -201,19 +202,34 @@ is replaced.
 
 Cloudflare's Workers Builds deploys it on a push to `main`, not this repo's CI.
 The Worker is `pressgolf-site` (the `name` in `site/wrangler.jsonc` must match
-it), its root directory is `site`, its deploy command is `npx wrangler deploy`,
-and its build watch path is `site/*`. Pushes to other branches build a Preview
-even when no files in that path changed. The Preview command,
-`npx wrangler preview`, needs the (empty) `previews` block in the
-config. `pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
+it), its root directory is `site`, and its build watch path is `site/*`. Pushes to
+other branches build a Preview even when no files in that path changed.
+`pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
+
+The commands are scripts in `site/package.json`, so a pull request can change what
+they run. The maintainer sets two values in the Cloudflare dashboard, under the
+Worker's **Settings → Build**, and leaves the build command empty:
+
+| Dashboard setting | Value | Runs |
+|---|---|---|
+| Deploy command | `npm run deploy` | `wrangler deploy`, on `main` |
+| Preview command | `npm run preview` | `wrangler preview`, on every other branch; it needs the (empty) `previews` block in the config |
+
+Until the maintainer has made that change (#532), the dashboard still holds
+`npx wrangler deploy` and `npx wrangler preview`, which run the same pinned
+Wrangler. Afterwards, a branch cut before the scripts existed fails its Preview
+build until it is updated from `main`; that check isn't required for merging.
+
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
-`site/public/`. To try it locally, run `npx wrangler dev` in `site/`.
+`site/public/`. To try it locally, run `npm ci` and then `npm run dev` in `site/`;
+Wrangler needs Node.js 22.19 or later, newer than the app's own minimum.
+`npm run check` there bundles the Worker as a deploy would and sends nothing.
 
 The reset and confirmation pages call the Supabase Auth API with two Worker
 secrets, `SUPABASE_URL` and `SUPABASE_ANON_KEY`, set in the Cloudflare dashboard
 and never in the repository or `site/wrangler.jsonc`. A Workers Builds deploy
-keeps them. Without them, as in a Preview or a local `wrangler dev`, both pages
+keeps them. Without them, as in a Preview or a local `npm run dev`, both pages
 say to try again later. How the pages use a link's token is in
 [architecture.md](architecture.md#password-reset-and-email-confirmation).
 
@@ -534,8 +550,9 @@ still make the next one. With no bypass list, fixing a wrong tag means setting
 the ruleset's enforcement to Disabled, fixing the tag and setting it back to
 Active.
 
-GitHub secret scanning and push protection are enabled. Dependabot checks npm
-and GitHub Actions daily at 05:00 America/New_York. Workflow actions are pinned
+GitHub secret scanning and push protection are enabled. Dependabot checks the app's
+npm packages and GitHub Actions daily at 05:00 America/New_York, and the support
+site's npm packages on Mondays. Workflow actions are pinned
 to full commit SHAs; Dependabot groups their updates so the pin can move through
 normal review.
 

@@ -20,8 +20,8 @@ Markdown under `src/` or `site/` is code.
 
 - **Dependency bumps** are Dependabot PRs (`dependabot/…` branches, titled `deps:`, `deps(dev):` or
   `ci:`) and manual bumps such as #131 and #176, which take Expo patch releases with
-  `npx expo install --fix`. A bump touches `package.json`, `package-lock.json` and
-  `.github/dependabot.yml`; the exemption also covers the fixes needed to keep CI green on it, as in
+  `npx expo install --fix`. A bump touches `package.json`, `package-lock.json` (the root's or
+  `site/`'s) and `.github/dependabot.yml`; the exemption also covers the fixes needed to keep CI green on it, as in
   #169. Anything beyond that is a separate change.
 - **Release prep** is a release PR, committed as `chore: prepare v<version>, <headline>` on a
   `release/v<version>` branch, which the Prepare release workflow opens: it moves `Unreleased` in

@@ -51,10 +51,11 @@ jobs:
       # A change to the app, the support site, the schema or the Edge Function
       # adds its entries under [Unreleased]; a release PR that sets a new version
       # cuts its dated section (docs/agents/releases.md). It compares with the
-      # merge base, so it runs on pull requests only.
+      # merge base, so it runs on pull requests only. The site's deployed files
+      # are named one by one, so a bump of its build tools needs no entry.
       - name: Changelog
         if: github.event_name == 'pull_request'
-        run: node scripts/check-changelog.mjs --source src --source site --source supabase/migrations --source supabase/functions
+        run: node scripts/check-changelog.mjs --source src --source site/public --source site/worker.ts --source site/link-pages.ts --source site/wrangler.jsonc --source supabase/migrations --source supabase/functions
 
       # `.claude/skills/` is generated from `.agents/skills/` (and
       # `.codex/agents/` from `.claude/agents/`). Editing a skill without

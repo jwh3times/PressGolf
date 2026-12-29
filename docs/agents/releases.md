@@ -101,11 +101,15 @@ edit nothing until it is confirmed. The maintainer cuts it by running Prepare re
 
 ## Changelog check
 
-`node scripts/check-changelog.mjs --source src --source site --source supabase/migrations --source supabase/functions`
+`node scripts/check-changelog.mjs --source src --source site/public --source site/worker.ts --source site/link-pages.ts --source site/wrangler.jsonc --source supabase/migrations --source supabase/functions`
 
 A change to the app, the support site, the schema or an Edge Function needs `Unreleased` to
 change; a release PR that changes the version needs its dated section. CI runs it on every pull
 request (`.github/workflows/ci.yml`, **Tests, types, lint**).
+
+The site's deployed files are named one by one, so a bump of its build tools
+(`site/package.json` and its lockfile) needs no entry. Add a new Worker source file or a renamed
+config to the command both here and in `ci.yml`.
 
 ## Release commit message
 

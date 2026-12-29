@@ -376,7 +376,7 @@ Dependabot's included, moves them on the same branch. That change is under
 `supabase/functions/`, so it also needs an `Unreleased` entry in `CHANGELOG.md`
 ([Changelog check](agents/releases.md#changelog-check)). Nothing checks or moves
 `read-scorecard`'s `npm:@anthropic-ai/sdk` pin: Dependabot reads only the root
-`package.json`.
+`package.json` and `site/package.json`.
 
 Type-check a function when its pins move, a supabase-js bump's included, or when
 its code changes. It needs Deno 2 locally; CI doesn't run it:

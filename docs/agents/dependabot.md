@@ -14,7 +14,8 @@ the plain-TypeScript settlement engine. The schema is in `supabase/migrations/`,
 Edge Functions, `supabase/functions/delete-account/`, `supabase/functions/read-scorecard/` and
 `supabase/functions/course-lookup/`. The
 support site is a Cloudflare Worker in
-`site/`, deployed by Cloudflare's Workers Builds, not by this repository's workflows. Types are
+`site/`, deployed by Cloudflare's Workers Builds, not by this repository's workflows, with its
+build tools in its own `site/package.json` and `site/package-lock.json`. Types are
 checked with TypeScript 7 (`tsc --noEmit`), lint is oxlint (`.oxlintrc.json`), and tests are Jest
 with the jest-expo preset, plus a Playwright web suite for screenshots and accessibility.
 
@@ -43,8 +44,8 @@ On `main` only, `ci.yml` also runs "Apply migrations to Supabase" (the Supabase 
 show Cloudflare's "Workers Builds: pressgolf-site" check. Every action is pinned by commit SHA
 with a version comment.
 
-`.github/dependabot.yml` opens updates daily for the root npm manifest and for GitHub Actions; one
-review covers a grouped PR:
+`.github/dependabot.yml` opens updates daily for the root npm manifest and for GitHub Actions, and
+on Mondays for the site's npm manifest; one review covers a grouped PR:
 
 - **`expo-sdk`:** every Expo-pinned package: `expo`, `expo-*`, `@expo/*`, `@expo-google-fonts/*`,
   `babel-preset-expo`, `jest-expo`, `eslint-config-expo`, `react`, `react-dom`, `react-native`,
@@ -53,6 +54,8 @@ review covers a grouped PR:
 - **`tooling`:** development dependencies outside that set, minor and patch only. A development
   major (the `supabase` CLI, `typescript`) and every production dependency outside `expo-sdk`
   (`@supabase/supabase-js`) arrive as their own PR.
+- **`site`:** the support site's build tools (`site/package.json`), minor and patch only. A major
+  arrives as its own PR.
 - **`actions`:** every GitHub Action, majors included.
 
 ## Review triggers
@@ -79,6 +82,9 @@ review covers a grouped PR:
 - **Toolchain.** Node 22: no `.nvmrc` or `engines` names it; every `actions/setup-node` step in
   `.github/workflows/` pins `node-version: '22'`. npm is the one Node 22 ships with.
 - **npm** (`package.json`, `package-lock.json`), from the repository root: `npm ci`.
+- **npm, the site** (`site/package.json`, `site/package-lock.json`), from `site/`: `npm ci`.
+  Workers Builds installs it with its own build image's Node and npm (Node 24 and npm 10.9.2 on
+  2026-12-29), not the workflows'.
 
 ## Where to look
 
@@ -91,7 +97,8 @@ review covers a grouped PR:
   for a Supabase CLI bump.
 - `supabase/functions/delete-account/index.ts`, `supabase/functions/read-scorecard/index.ts` and
   `supabase/functions/course-lookup/index.ts`, which import `npm:@supabase/supabase-js@<version>`: more pins of supabase-js that Dependabot does
-  not update (`.github/dependabot.yml` covers only the root npm manifest and the workflows).
+  not update (`.github/dependabot.yml` covers only the root and `site/` npm manifests and the
+  workflows).
   `scripts/edge-function-pins.test.mjs` fails the `test:scripts` step until every one matches the
   version `package-lock.json` resolves, so every supabase-js bump, a patch or minor included, needs
   the pins moved on its branch and the functions type-checked (Playbook; #363, #429). Moving them
@@ -137,8 +144,9 @@ review covers a grouped PR:
   `.github/dependabot.yml` has no docker ecosystem, so a Postgres data-directory hazard does not
   apply here. Production is the hosted Supabase project, migrated by the `migrate` job.
 - **Changelog and patch coverage check fixes pushed to the branch.** Dependabot itself changes
-  only the manifests, lockfile or workflows. A fix under `src/`, `site/`, `supabase/migrations/`
-  or `supabase/functions/` (the `--source` paths in `ci.yml`) also needs an entry under
+  only the manifests, lockfile or workflows. A fix under `src/`, the site's
+  deployed files, `supabase/migrations/` or `supabase/functions/` (the `--source` paths in
+  `ci.yml`) also needs an entry under
   `## [Unreleased]` in `CHANGELOG.md`. That includes the supabase-js pin fix (#429) and the
   fast-check 5 test edits under `src/` (#509). Patch coverage uses `collectCoverageFrom` in
   `package.json`, which excludes `__tests__/` from `src/`, so a test-only fix adds no lines
@@ -147,7 +155,7 @@ review covers a grouped PR:
 
 ## Playbook
 
-- **Any npm bump**, the gates after `npm ci`: `npx expo-doctor`, `npm run test:coverage`,
+- **Any npm bump in the root manifest**, the gates after `npm ci`: `npx expo-doctor`, `npm run test:coverage`,
   `npx tsc --noEmit`, `npx oxlint`, and, for anything that reaches the bundle,
   `CI=true EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_DEMO_MODE=true npx expo export --platform all
   --output-dir <a scratch directory>`. If expo-doctor cannot reach Expo's servers from this
@@ -167,6 +175,11 @@ review covers a grouped PR:
   on its own branch from `main`: `npx expo install --fix` (it can exit 1 the first time and succeed
   on a second), `npx expo-doctor`, `npm run test:web`, then a `deps:` PR; once it merges, catch the
   blocked branches up (`docs/agents/merging.md`). Dependabot does not open these.
+- **A `site/` bump** (the `site` group): CI installs only the root packages, so its green checks
+  don't cover the bump. In `site/`, run `npm ci` and `npm run check`, which bundles
+  the Worker and sends nothing, and read the PR's `Workers Builds: pressgolf-site` check, which
+  builds a Preview with the new version. It isn't a required check, so a red one doesn't block the
+  merge, but the merge deploys pressgolf.cc with that version: red is NEEDS EFFORT.
 - **`@playwright/test` bump:** replace `1.66.1` with the new version in both places in
   `ci.yml`. Update the UI job's `container.image` tag and the expected version in
   "Playwright matches its container" together (#169, #343).
