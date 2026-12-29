@@ -44,8 +44,8 @@ On `main` only, `ci.yml` also runs "Apply migrations to Supabase" (the Supabase 
 show Cloudflare's "Workers Builds: pressgolf-site" check. Every action is pinned by commit SHA
 with a version comment.
 
-`.github/dependabot.yml` opens updates daily for the root npm manifest and for GitHub Actions; one
-review covers a grouped PR:
+`.github/dependabot.yml` opens updates daily for the root npm manifest and for GitHub Actions, and
+on Mondays for the site's npm manifest; one review covers a grouped PR:
 
 - **`expo-sdk`:** every Expo-pinned package: `expo`, `expo-*`, `@expo/*`, `@expo-google-fonts/*`,
   `babel-preset-expo`, `jest-expo`, `eslint-config-expo`, `react`, `react-dom`, `react-native`,
@@ -54,6 +54,8 @@ review covers a grouped PR:
 - **`tooling`:** development dependencies outside that set, minor and patch only. A development
   major (the `supabase` CLI, `typescript`) and every production dependency outside `expo-sdk`
   (`@supabase/supabase-js`) arrive as their own PR.
+- **`site`:** the support site's build tools (`site/package.json`), minor and patch only. A major
+  arrives as its own PR.
 - **`actions`:** every GitHub Action, majors included.
 
 ## Review triggers
@@ -174,7 +176,7 @@ review covers a grouped PR:
   on a second), `npx expo-doctor`, `npm run test:web`, then a `deps:` PR; once it merges, catch the
   blocked branches up (`docs/agents/merging.md`). Dependabot does not open these.
 - **A `site/` bump** (the `site` group): CI installs only the root packages, so its green checks
-  don't cover the bump. In `site/`, run `npm ci` and `npm run deploy -- --dry-run`, which bundles
+  don't cover the bump. In `site/`, run `npm ci` and `npm run check`, which bundles
   the Worker and sends nothing, and read the PR's `Workers Builds: pressgolf-site` check, which
   builds a Preview with the new version. It isn't a required check, so a red one doesn't block the
   merge, but the merge deploys pressgolf.cc with that version: red is NEEDS EFFORT.

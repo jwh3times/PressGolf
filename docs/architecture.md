@@ -1430,7 +1430,7 @@ site/
   worker.ts         the pressgolf.cc Worker, deployed by Cloudflare Workers Builds
   link-pages.ts     the reset and confirmation pages the account emails link to
   public/           the static support, privacy, terms and account-deletion pages
-  package.json      the Worker's build tools and its deploy, preview and dev scripts
+  package.json      the Worker's build tools and its check, deploy, preview and dev scripts
 scripts/
   check-patch-coverage.mjs
   generate-icons.py

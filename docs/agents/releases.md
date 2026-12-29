@@ -109,7 +109,7 @@ request (`.github/workflows/ci.yml`, **Tests, types, lint**).
 
 The site's deployed files are named one by one, so a bump of its build tools
 (`site/package.json` and its lockfile) needs no entry. Add a new Worker source file or a renamed
-config to the command in both places.
+config to the command both here and in `ci.yml`.
 
 ## Release commit message
 

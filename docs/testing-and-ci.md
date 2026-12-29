@@ -183,9 +183,9 @@ rules and the workflow's shape. How a release is cut, and the App's secrets:
 
 `site/` is a Cloudflare Worker that serves [pressgolf.cc](https://pressgolf.cc):
 four static pages in `site/public/`, and the two pages the account emails link
-to, which the Worker renders. Wrangler bundles the TypeScript Worker on deploy. It
-is pinned in the site's own `package.json` and `package-lock.json`, which Workers
-Builds installs with `npm ci`; the root `npm ci` leaves them alone.
+to, which the Worker renders. Wrangler bundles the TypeScript Worker on deploy. The
+site has its own `package.json`, and its `package-lock.json` pins Wrangler's version.
+Workers Builds installs them; the root `npm ci` doesn't.
 
 | URL | Page |
 |---|---|
@@ -223,6 +223,7 @@ build until it is updated from `main`; that check isn't required for merging.
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
 `site/public/`. To try it locally, run `npm ci` and then `npm run dev` in `site/`.
+`npm run check` there bundles the Worker as a deploy would and sends nothing.
 
 The reset and confirmation pages call the Supabase Auth API with two Worker
 secrets, `SUPABASE_URL` and `SUPABASE_ANON_KEY`, set in the Cloudflare dashboard

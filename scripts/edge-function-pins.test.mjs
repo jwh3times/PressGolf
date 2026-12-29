@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 // The Edge Functions run on Deno and import supabase-js by a versioned
 // specifier (`npm:@supabase/supabase-js@<version>`). Dependabot reads only the
-// root npm manifest, so that pin never moves on its own, and every merge to
+// root and site/ npm manifests, so that pin never moves on its own, and every merge to
 // main deploys it (#363). This holds it to the version the app's lockfile
 // resolves: a supabase-js bump goes red here until the functions move with it,
 // and so does an import that drops its version and floats.

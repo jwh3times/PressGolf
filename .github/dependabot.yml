@@ -139,9 +139,9 @@ updates:
           - patch
 
   # ── The support site ───────────────────────────────────────────────────────
-  # Its own manifest, which only Cloudflare's Workers Builds installs. The tools
-  # in it release several times a week and never reach the app, so one grouped
-  # pull request a week is enough.
+  # Its own manifest, which Cloudflare's Workers Builds installs and this
+  # repository's CI doesn't. The tools in it release several times a week and
+  # never reach the app, so one grouped pull request a week is enough.
   - package-ecosystem: npm
     directory: "/site"
     schedule:
