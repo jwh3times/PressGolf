@@ -155,7 +155,7 @@ on Mondays for the site's npm manifest; one review covers a grouped PR:
 
 ## Playbook
 
-- **Any npm bump**, the gates after `npm ci`: `npx expo-doctor`, `npm run test:coverage`,
+- **Any npm bump in the root manifest**, the gates after `npm ci`: `npx expo-doctor`, `npm run test:coverage`,
   `npx tsc --noEmit`, `npx oxlint`, and, for anything that reaches the bundle,
   `CI=true EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_DEMO_MODE=true npx expo export --platform all
   --output-dir <a scratch directory>`. If expo-doctor cannot reach Expo's servers from this
