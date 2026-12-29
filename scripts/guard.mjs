@@ -1,28 +1,36 @@
 #!/usr/bin/env node
-// A Claude Code hook that stops the tool calls this machine's rules forbid, in every session,
-// subagent and cloud run, whether or not the rule was read. It is accident prevention, not a
+// A Claude Code and Codex hook that stops the tool calls this machine's rules forbid.
+// Codex skips untrusted hooks and lets an ask through. This is accident prevention, not a
 // sandbox: it reads what a call says it will do, and a determined command gets past it.
 //
 //   node scripts/guard.mjs          # PreToolUse: payload on stdin, a decision on stdout
+//   node scripts/guard.mjs --codex  # PreToolUse in Codex, whose Bash on Windows is PowerShell
 //   node scripts/guard.mjs --post   # PostToolUse: warns when a file just written holds a NUL byte
 //   node scripts/guard.mjs --check  # validate docs/agents/guard.md; exit 1 when it is malformed
+//   node scripts/guard.mjs --delivery-run <session id>  # is one active for this session?
 //
 // A hit denies (the reason goes to the agent) or asks (the reason goes to the user); a Windows
 // shell hazard only warns, as additional context. No finding prints nothing, and `allow` is never
 // printed, so the user's own permission rules still apply. Any internal error asks with "guard
 // failed: ..." and the script always exits 0: a broken guard must not lock every tool out.
 //
+// During a delivery run (the `deliver` skill), every ask becomes a denial for the session that owns
+// the run and its subagents. `node .agents/skills/deliver/deliver.mjs prove-guard` is always denied,
+// with the session id, the permission mode and this checkout in the reason, so a run can tell that
+// the guard is on, for which clone, and whether the session could still prompt.
+//
 // Universal rules are below; each repository adds its own in `docs/agents/guard.md` (the `guard`
 // settings topic), and names there the wrappers that run Git, so the universal git rules reach
-// them too. `scripts/sync-agents.mjs` registers this script in `.claude/settings.json`.
+// them too. `scripts/sync-agents.mjs` registers it in `.claude/settings.json` and `.codex/hooks.json`.
 //
 // This file is shared verbatim across repositories. Change it in jwh3times/skills, copy it to all.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const defaultRoot = path.resolve(path.dirname(scriptPath), "..");
@@ -39,6 +47,9 @@ const GIT_TIMEOUT_MS = 3000;
 // killed guard lets the call through; past this, a question goes unanswered and the guard asks.
 const GIT_BUDGET_MS = 8000;
 const GIT_MAX_OUTPUT = 64 * 1024 * 1024;
+// The record of a clone's delivery run, in the Git directory all its worktrees share. The `deliver`
+// skill's helper writes it; the guard only reads it.
+const RUN_RECORD = "deliver/run.json";
 
 export class ParseError extends Error {}
 
@@ -90,6 +101,10 @@ export function repoRoot(start, ctx) {
 
 // --- Payload -------------------------------------------------------------------------------------
 
+function nonemptyString(value) {
+  return typeof value === "string" && value ? value : null;
+}
+
 export function parsePayload(text) {
   let data;
   try {
@@ -103,7 +118,10 @@ export function parsePayload(text) {
   return {
     tool: typeof data.tool_name === "string" ? data.tool_name : "",
     input: data.tool_input && typeof data.tool_input === "object" ? data.tool_input : {},
-    cwd: typeof data.cwd === "string" && data.cwd ? data.cwd : null,
+    cwd: nonemptyString(data.cwd),
+    // A subagent's calls carry the main session's id, in Claude Code and in Codex.
+    session: nonemptyString(data.session_id),
+    mode: nonemptyString(data.permission_mode),
   };
 }
 
@@ -1379,6 +1397,132 @@ function occurrences(text, needle) {
   return found;
 }
 
+// Codex sends the whole patch as a command. Only headers name paths. Context, additions and
+// removals each have a leading character of their own, even when the text looks like a header.
+function classifyPatch(command, options) {
+  const findings = [];
+  const lines = command.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const header = /^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$/.exec(lines[i]);
+    if (!header) continue;
+    const file = header[2].trim();
+    // A move removes the source and can overwrite the destination. Check each as a whole
+    // file write. Only an in-place update gets to edit around protected content.
+    const inPlace = header[1] === "Update File" && !lines[i + 1]?.startsWith("*** Move to: ");
+    const input = { file_path: file };
+    if (inPlace) {
+      const start = i + 1;
+      while (i + 1 < lines.length && !lines[i + 1].startsWith("*** ")) i++;
+      input.lines = lines.slice(start, i + 1);
+      input.atEnd = lines[i + 1] === "*** End of File";
+    } else {
+      input.content = "";
+    }
+    try {
+      findings.push(...classifyEdit(inPlace ? "apply_patch" : "Write", input, options));
+    } catch (error) {
+      // A broken lock on one path must never discard a denial on another.
+      findings.push(finding("ask", "G", `Cannot check ${file}: ${error.message}`));
+    }
+  }
+  return findings;
+}
+
+// Codex prefers an exact match anywhere ahead of the cursor to one that ignores whitespace.
+function findPatchLines(source, start, old, atEnd = false) {
+  const last = source.length - old.length;
+  const first = atEnd ? Math.max(start, last) : start;
+  for (const normalize of [(s) => s, (s) => s.trimEnd(), (s) => s.trim()]) {
+    const wanted = old.map(normalize);
+    for (let i = first; i <= last; i++) {
+      if (wanted.every((line, j) => normalize(source[i + j]) === line)) return i;
+    }
+  }
+  return -1;
+}
+
+// Preview an edit without writing it. Return null if a hunk cannot be placed or touches
+// a shared block. Context selects the edit but does not change the lines it matches.
+function patchedText(text, { lines, atEnd }, blocks = []) {
+  const source = text.split("\n");
+  if (source.at(-1) === "") source.pop();
+  const offsets = [0];
+  for (const line of source) offsets.push(offsets.at(-1) + line.length + 1);
+  const hunks = [{ anchor: "", body: [] }];
+  for (const line of lines) {
+    if (line.startsWith("@@")) hunks.push({ anchor: line.slice(3), body: [] });
+    else hunks.at(-1).body.push(line);
+  }
+
+  const result = [];
+  const appended = [];
+  let copied = 0;
+  let cursor = 0;
+  for (const hunk of hunks) {
+    if (hunk.anchor) {
+      const found = findPatchLines(source, cursor, [hunk.anchor]);
+      if (found < 0) return null;
+      cursor = found + 1;
+    }
+    const old = hunk.body.filter((s) => !s.startsWith("+")).map((s) => s.slice(1));
+    if (!old.length) {
+      for (const line of hunk.body) appended.push(line.slice(1));
+      continue;
+    }
+    cursor = findPatchLines(source, cursor, old, atEnd && hunk === hunks.at(-1));
+    if (cursor < 0) return null;
+    for (let i = copied; i < cursor; i++) result.push(source[i]);
+    for (const line of hunk.body) {
+      const pos = offsets[cursor];
+      if (line.startsWith("+")) {
+        if (blocks.some((b) => b.start < pos && pos < b.end)) return null;
+        result.push(line.slice(1));
+      } else {
+        if (line.startsWith("-")) {
+          if (blocks.some((b) => b.start <= pos && pos < b.end)) return null;
+        } else result.push(source[cursor]);
+        cursor++;
+      }
+    }
+    copied = cursor;
+  }
+  return result.concat(source.slice(copied), appended).join("\n");
+}
+
+// The file is shared with project hooks. Compare the generated registration, including
+// its matcher and timeout, independently of formatting and unrelated entries.
+function codexRegistrations(text) {
+  if (!text) return [];
+  let entries;
+  try {
+    entries = JSON.parse(text)?.hooks?.PreToolUse;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry) => {
+    if (!Array.isArray(entry?.hooks)) return [];
+    const hooks = entry.hooks.filter((hook) =>
+      hook?.command === 'node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --codex');
+    return hooks.length ? [{ ...entry, hooks }] : [];
+  });
+}
+
+function editedText(text, tool, input) {
+  if (tool === "Write") return input.content;
+  if (tool === "apply_patch") return patchedText(text, input);
+  const edits = tool === "MultiEdit" ? input.edits : [input];
+  for (const edit of edits ?? []) {
+    if (!edit?.old_string || typeof edit.new_string !== "string") return null;
+    const old = edit.old_string.replaceAll("\r\n", "\n");
+    if (!text.includes(old)) return null;
+    text = edit.replace_all
+      ? text.replaceAll(old, () => edit.new_string)
+      : text.replace(old, () => edit.new_string);
+  }
+  return text;
+}
+
 // Findings for an Edit, Write, MultiEdit or NotebookEdit call.
 export function classifyEdit(tool, input, { cwd = null, ctx, settings = emptySettings() }) {
   const { platform } = ctx;
@@ -1399,6 +1543,13 @@ export function classifyEdit(tool, input, { cwd = null, ctx, settings = emptySet
     }
     if (generated && key.startsWith(".codex/agents/")) {
       deny("D2", `\`${rel}\` is generated from \`.claude/agents/\` by scripts/sync-agents.mjs; an edit here is overwritten. Edit the source and run \`node scripts/sync-agents.mjs\`.`);
+    }
+    if (generated && key === ".codex/hooks.json") {
+      const text = ctx.readFile(file)?.replaceAll("\r\n", "\n");
+      const before = codexRegistrations(text);
+      if (before.length && !isDeepStrictEqual(before, codexRegistrations(editedText(text, tool, input)))) {
+        deny("D8", "The Codex guard registration is generated by scripts/sync-agents.mjs. Keep it intact when editing project hooks.");
+      }
     }
     const installed = new RegExp("^\\.agents/skills/([^/]+)/", platform === "win32" ? "i" : "").exec(rel);
     if (installed) {
@@ -1422,6 +1573,8 @@ export function classifyEdit(tool, input, { cwd = null, ctx, settings = emptySet
       if (blocks.length && tool === "Write" && typeof input.content === "string") {
         const after = sharedBlocks(input.content.replaceAll("\r\n", "\n")).map((b) => b.text);
         if (blocks.map((b) => b.text).join("\0") !== after.join("\0")) deny("D4", blockReason);
+      } else if (blocks.length && tool === "apply_patch") {
+        if (patchedText(current.replaceAll("\r\n", "\n"), input, blocks) === null) deny("D4", blockReason);
       } else if (blocks.length) {
         const text = current.replaceAll("\r\n", "\n");
         const edits = tool === "MultiEdit" && Array.isArray(input.edits) ? input.edits : [input];
@@ -1672,6 +1825,72 @@ export function render(result, event = "PreToolUse") {
   return JSON.stringify({ hookSpecificOutput: output });
 }
 
+// --- Delivery runs -------------------------------------------------------------------------------
+
+// The Git directory the clone's worktrees share, read from files so that it costs no git call. A
+// worktree's `.git` is a file naming its own directory, whose `commondir` names the shared one.
+function sharedGitDir(ctx) {
+  const dotGit = `${ctx.root.replace(/\/$/, "")}/.git`;
+  const pointer = ctx.readFile(dotGit);
+  if (!pointer?.startsWith("gitdir:")) return { dir: dotGit };
+  // Git writes real paths here, so they are not read as a shell's words (`resolvePath`).
+  const from = (base, file) => slashes(pathApi(ctx.platform).resolve(base, file.trim()));
+  const own = from(ctx.root, pointer.slice("gitdir:".length));
+  const file = `${own}/commondir`;
+  const shared = ctx.readFile(file);
+  // A submodule can have no commondir. A linked worktree whose pointer is unreadable
+  // cannot safely conclude that its private directory holds the run record.
+  if (!shared?.trim()) {
+    if (ctx.missing(file)) return { dir: own };
+    return { problem: `Cannot locate the delivery run record. Check that ${file} is readable and names the shared Git directory.` };
+  }
+  return { dir: from(own, shared) };
+}
+
+// The session a run record names, or null when the record cannot be read.
+function runOwner(text) {
+  try {
+    const { session } = JSON.parse(text);
+    return nonemptyString(session);
+  } catch {
+    return null;
+  }
+}
+
+// Whether a delivery run is active for `session`. A record that cannot be read counts as active in
+// every session, and so does a run when the session is unknown: a wrong denial costs a parked
+// ticket, a wrong prompt stalls a run nobody is watching.
+export function deliveryRun(ctx, session) {
+  const shared = sharedGitDir(ctx);
+  if (shared.problem) return { active: true, problem: shared.problem };
+  const record = `${shared.dir}/${RUN_RECORD}`;
+  const text = ctx.readFile(record);
+  if (text === null && ctx.missing(record)) return { active: false, problem: null };
+  const owner = runOwner(text);
+  if (owner !== null) return { active: session === null || session === owner, problem: null };
+  const problem = `The delivery run record ${record} cannot be read, so every session counts as in a run. If the user confirms that no run is going, clear it with \`node .agents/skills/deliver/deliver.mjs end --force\`, or delete that file.`;
+  return { active: true, problem };
+}
+
+// During a delivery run nobody is there to answer, so what would have been asked is denied.
+function denyDuringRun(result, session, ctx) {
+  if (result?.decision !== "ask") return result;
+  const { active, problem } = deliveryRun(ctx, session);
+  if (!active) return result;
+  const why = problem ?? "A delivery run is active in this session, so nobody is there to answer.";
+  const reason = `[guard delivery-run] Denied, not asked. ${why} The guard would have asked:\n${result.reason}\nIf the ticket cannot go on without this, park the ticket.`;
+  return { ...result, decision: "deny", reason };
+}
+
+// The helper's command that only proves the guard is on: it does nothing, and running at all means
+// no guard stopped it.
+function provesGuard({ program, words }) {
+  // Match the documented command, never a script name passed to another program.
+  const script = words[1] === "--" ? 2 : 1;
+  if (program !== "node" || words[script + 1] !== "prove-guard") return false;
+  return slashes(words[script]).split("/").at(-1) === "deliver.mjs";
+}
+
 function gitState(ctx) {
   const cache = new Map();
   const run = (dir, args) => {
@@ -1773,7 +1992,9 @@ function repointsBranch(sub, rest) {
   return sub === "switch" && (short("C") || long("--force-create"));
 }
 
-function classifyShell(text, shell, tool, cwd, ctx, settings) {
+function classifyShell({ tool, input, session, mode }, cwd, ctx, settings) {
+  const text = input.command;
+  const shell = SHELL_TOOLS.get(tool);
   let commands;
   try {
     commands = splitCommands(text, shell, { home: ctx.home });
@@ -1807,6 +2028,10 @@ function classifyShell(text, shell, tool, cwd, ctx, settings) {
       if (sub === "config" && rest.some((word) => REMOTE_CONFIG.test(word))) redirected = true;
     }
     if (command.program === "gh") findings.push(...classifyGh(args));
+    if (provesGuard(command)) {
+      const options = `--session ${session ?? "unknown"} --permission-mode ${mode ?? "unknown"} --guarded "${ctx.root}"`;
+      findings.push(finding("deny", "D7", `The guard is on, and this denial is the proof. session id: ${session ?? "unknown"}. A delivery run's plan, start and resume take: ${options}`));
+    }
     if (command.words.length > 0) {
       const line = [command.program, ...args].join(" ");
       for (const rule of settings.deny) {
@@ -1874,8 +2099,17 @@ function unparsedFindings(text, why, settings) {
 }
 
 // The decision for one hook payload. `ctx` carries every side effect: platform, home, the project
-// root, `exists`, `readFile` (text or null) and `git(dir, args)` (stdout or null).
-export function evaluate(payload, ctx, { post = false } = {}) {
+// root, `exists`, `missing` (certainly not there, where `exists` is also false for a file it may not
+// see), `readFile` (text or null) and `git(dir, args)` (stdout or null).
+export function evaluate(payload, ctx, { post = false, codex = false } = {}) {
+  // Codex labels PowerShell calls Bash. Claude Code can actually run Bash on Windows.
+  const call = codex && ctx.platform === "win32" && payload.tool === "Bash"
+    ? { ...payload, tool: "PowerShell" }
+    : payload;
+  return denyDuringRun(judge(call, ctx, post), payload.session ?? null, ctx);
+}
+
+function judge(payload, ctx, post) {
   const { tool, input } = payload;
   const cwd = payload.cwd ?? ctx.cwd ?? null;
   if (post) {
@@ -1888,27 +2122,60 @@ export function evaluate(payload, ctx, { post = false } = {}) {
       finding("warn", "W7", `\`${target}\` now holds a NUL byte (character ${at}), usually a mangled escape. Find it with \`grep -cP '\\x00' <file>\` and fix it before going on.`),
     ]);
   }
-  if (SHELL_TOOLS.has(tool)) {
+  const shell = SHELL_TOOLS.has(tool);
+  const patch = tool === "apply_patch";
+  if (shell || patch) {
     if (typeof input.command !== "string") return null;
-    const { settings, warnings } = loadSettings(ctx);
-    return decide([...warnings, ...classifyShell(input.command, SHELL_TOOLS.get(tool), tool, cwd, ctx, settings)]);
-  }
-  if (EDIT_TOOLS.has(tool)) {
-    const { settings, warnings } = loadSettings(ctx);
-    return decide([...warnings, ...classifyEdit(tool, input, { cwd, ctx, settings })]);
-  }
-  return null;
+  } else if (!EDIT_TOOLS.has(tool)) return null;
+
+  const { settings, warnings } = loadSettings(ctx);
+  const options = { cwd, ctx, settings };
+  let findings;
+  if (shell) findings = classifyShell(payload, cwd, ctx, settings);
+  else if (patch) findings = classifyPatch(input.command, options);
+  else findings = classifyEdit(tool, input, options);
+  return decide([...warnings, ...findings]);
 }
 
 // --- Main ----------------------------------------------------------------------------------------
 
+// Its folder is listed because Windows calls a file missing under something that is no folder. With
+// no listing, the file is missing only when the folder is.
+function isMissing(file) {
+  const folder = path.dirname(file);
+  try {
+    return !readdirSync(folder).includes(path.basename(file));
+  } catch {
+    try {
+      lstatSync(folder);
+      return false;
+    } catch (error) {
+      return error.code === "ENOENT";
+    }
+  }
+}
+
+// The working directory, or null when it cannot be read, as once it is deleted.
+function workingDirectory() {
+  try {
+    return slashes(process.cwd());
+  } catch {
+    return null;
+  }
+}
+
 export function defaultContext({ gitBudget = GIT_BUDGET_MS } = {}) {
+  let home;
   return {
     platform: process.platform,
-    home: os.homedir(),
+    // Run detection needs no home directory, even when a failed lookup broke the hook.
+    get home() {
+      return (home ??= os.homedir());
+    },
     root: slashes(defaultRoot),
-    cwd: slashes(process.cwd()),
+    cwd: workingDirectory(),
     exists: (file) => existsSync(file),
+    missing: isMissing,
     readFile: (file) => {
       try {
         return readFileSync(file, "utf8");
@@ -1965,14 +2232,27 @@ function check() {
 
 function main(argv) {
   if (argv.includes("--check")) return check();
+  const runAt = argv.indexOf("--delivery-run");
+  if (runAt >= 0) {
+    console.log(JSON.stringify(deliveryRun(defaultContext(), argv[runAt + 1] || null)));
+    return 0;
+  }
   const post = argv.includes("--post");
   const event = post ? "PostToolUse" : "PreToolUse";
+  let ctx = null;
+  let session = null;
   let output;
   try {
-    output = render(evaluate(parsePayload(readStdin()), defaultContext(), { post }), event);
+    ctx = defaultContext();
+    const payload = parsePayload(readStdin());
+    session = payload.session;
+    output = render(evaluate(payload, ctx, { post, codex: argv.includes("--codex") }), event);
   } catch (error) {
     const reason = `[guard] guard failed: ${error?.message ?? error}`;
-    output = render(post ? { decision: null, context: reason } : { decision: "ask", reason }, event);
+    const failed = { decision: "ask", reason };
+    if (post) output = render({ decision: null, context: reason }, event);
+    // Without a context there is no telling whether a run is active, so it asks.
+    else output = render(ctx === null ? failed : denyDuringRun(failed, session, ctx), event);
   }
   if (output) process.stdout.write(`${output}\n`);
   return 0;

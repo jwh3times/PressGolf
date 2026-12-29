@@ -15,7 +15,7 @@ When a change touches `scripts/`, `.maestro/`, `.github/workflows/`, `app.json`,
 
 ```bash
 npm run test:scripts        # node:test suites for the repository scripts, the generated native config, supabase/config.toml (including that `supabase secrets set` pushes only what it's given) and the Edge Functions' supabase-js pin
-npm run sync:agents:check   # .claude/skills matches .agents/skills
+npm run sync:agents:check   # agent mirrors, shared AGENTS.md blocks and guard hooks are current
 node scripts/check-skills.mjs # installed skills match skills-lock.json and the shared install commands
 npm run lint:agents         # agent and skill sources read correctly from their mirrored copies
 ```
@@ -65,8 +65,11 @@ npm run test:web            # screenshots, accessibility tree and axe
 npm run test:web:update     # accept intended changes: rewrites the baselines that fail
 ```
 
-`npm run sync:agents` rewrites the generated mirror; see
+`npm run sync:agents` regenerates the mirrors, shared blocks and guard hooks. See
 [AGENTS.md § Agent skills](../AGENTS.md#agent-skills) for which tree is authored.
+The installed `deliver.mjs` and its mirror have an Oxlint override for
+`no-shadow` and `no-useless-escape`. Remove it when the upstream script
+passes both rules. The skill lock and mirror checks cover both copies.
 
 `npm test` runs Jest without collecting coverage. `npm run test:coverage` is the
 CI-equivalent suite and enforces the global thresholds in `package.json`:

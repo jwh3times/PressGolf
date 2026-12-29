@@ -1437,11 +1437,11 @@ scripts/
   native-screens.mjs      compares the native nightly's screenshots with baselines
   a11y-lint.mjs           lints the native accessibility tree the nightly captures
   maestro-output.mjs      reads Maestro's output tree for the two scripts above
-  sync-agents.mjs         .agents/skills -> .claude/skills generator
+  sync-agents.mjs         generates agent mirrors, shared AGENTS.md blocks and guard hooks
   lint-agent-neutrality.mjs checks agent and skill sources read correctly from their mirrors
   check-docs.mjs          checks local doc links and anchors, and that the doc map lists every document
   check-skills.mjs        checks installed skills against skills-lock.json and the shared install commands
-  guard.mjs               the Claude Code hook sync-agents.mjs registers: stops risky git commands and edits to generated files, plus this repository's rules in docs/agents/guard.md
+  guard.mjs               checks commands and edits in Claude Code and Codex using shared rules and docs/agents/guard.md
   check-changelog.mjs     checks CHANGELOG.md for the merge a branch will make (with next-version.mjs)
   next-version.mjs        reads the release line from the version file; shared with check-changelog.mjs
   set-version.mjs         sets a release's version in package.json and app.json's expo.version

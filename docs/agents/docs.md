@@ -28,7 +28,7 @@
   **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
   `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
   `.mcp.json`, `.codex/config.toml`, the `permissions.ask` or `permissions.allow` list or the
-  `hooks` in `.claude/settings.json`, or what `scripts/guard.mjs` stops, changes
+  hooks in `.claude/settings.json` or `.codex/hooks.json`, or what `scripts/guard.mjs` stops, changes
   (§ MCP servers); `package.json` scripts or the Expo SDK change; `app.json`'s `android.blockedPermissions` or a plugin's
   permissions change; an env var changes (`.env.op`, `app.config.js`, `EXPO_PUBLIC_` reads in `src/`,
   `process.env` reads in `scripts/`, `Deno.env.get` reads in `supabase/functions/`);

@@ -11,6 +11,7 @@ import {
   classifyGit,
   decide,
   defaultContext,
+  deliveryRun,
   emptySettings,
   evaluate,
   parseGuardSettings,
@@ -41,6 +42,7 @@ function fakeCtx({ platform = "linux", root = "/repo", files = {}, dirs = [], gi
     cwd: root,
     calls,
     exists: (p) => fileMap.has(key(p)) || dirSet.has(key(p)),
+    missing: (p) => !fileMap.has(key(p)) && !dirSet.has(key(p)),
     readFile: (p) => fileMap.get(key(p)) ?? null,
     git: (dir, args) => {
       calls.push(`${dir}: git ${args.join(" ")}`);
@@ -56,11 +58,185 @@ const DIRTY = { status: " M src/a.js\n?? notes.txt\n", "rev-parse": "feat/x\n", 
 
 function bash(command, options = {}) {
   const ctx = fakeCtx(repo(options));
-  return evaluate({ tool: options.tool ?? "Bash", input: { command }, cwd: options.cwd ?? "/repo" }, ctx);
+  return evaluate({ tool: options.tool ?? "Bash", input: { command }, cwd: options.cwd ?? "/repo", session: options.session ?? null }, ctx);
 }
 
 const rules = (result) => [...(result?.reason ?? "").matchAll(/\[guard (\w+)\]/g)].map((m) => m[1]);
 const outcome = (result) => (result ? (result.decision ?? "warn") : null);
+
+// PreToolUse calls from Codex CLI 0.180.0 (#262), with ids, user name and folders replaced.
+// Keep them here so consumers get them with the test. Linux used a stand-in model in a container.
+const codexCalls = {
+  windows: {
+    shell: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      transcript_path: "C:\\Users\\me\\.codex\\sessions\\rollout.jsonl",
+      cwd: "C:\\dev\\project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "Bash",
+      tool_input: {
+        command: "gh pr merge 20 --merge"
+      },
+      tool_use_id: "call-1"
+    },
+    subagentShell: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      agent_id: "agent-1",
+      agent_type: "default",
+      transcript_path: "C:\\Users\\me\\.codex\\sessions\\rollout-agent-1.jsonl",
+      cwd: "C:\\dev\\project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "Bash",
+      tool_input: {
+        command: "echo probe-deny"
+      },
+      tool_use_id: "call-1"
+    },
+    edit: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      agent_id: "agent-1",
+      agent_type: "default",
+      transcript_path: "C:\\Users\\me\\.codex\\sessions\\rollout-agent-1.jsonl",
+      cwd: "C:\\dev\\project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "apply_patch",
+      tool_input: {
+        command: "*** Begin Patch\n*** Update File: test/kebabCase.test.mjs\n@@\n test(\"joins lower-case words with hyphens\", () => {\n   assert.equal(kebabCase(\"Hello World\"), \"hello-world\");\n });\n+\n+test(\"gives an empty string when there are no words\", () => {\n+  assert.equal(kebabCase(\"\"), \"\");\n+  assert.equal(kebabCase(\" \\t\\n\"), \"\");\n+});\n*** End Patch"
+      },
+      tool_use_id: "call-1",
+      tool_target_is_remote: false
+    },
+    editSeveralFiles: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      agent_id: "agent-1",
+      agent_type: "default",
+      transcript_path: "C:\\Users\\me\\.codex\\sessions\\rollout-agent-1.jsonl",
+      cwd: "C:\\dev\\project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "apply_patch",
+      tool_input: {
+        command: "*** Begin Patch\n*** Update File: src/reverseWords.mjs\n@@\n-  return text.match(/\\S+/g).reverse().join(\" \");\n+  return (text.match(/\\S+/g) ?? []).reverse().join(\" \");\n*** Update File: README.md\n@@\n - `swapCase(text)` in `src/swapCase.mjs` swaps upper and lower case.\n+- `reverseWords(text)` in `src/reverseWords.mjs` joins whitespace-separated words in reverse order with one space.\n*** End Patch"
+      },
+      tool_use_id: "call-1",
+      tool_target_is_remote: false
+    }
+  },
+  linux: {
+    shell: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      transcript_path: "/home/me/.codex/sessions/rollout.jsonl",
+      cwd: "/work/project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "Bash",
+      tool_input: {
+        command: "echo hello"
+      },
+      tool_use_id: "call-1"
+    },
+    edit: {
+      session_id: "session-1",
+      turn_id: "turn-1",
+      transcript_path: "/home/me/.codex/sessions/rollout.jsonl",
+      cwd: "/work/project",
+      hook_event_name: "PreToolUse",
+      model: "gpt-6.3-astra",
+      permission_mode: "default",
+      tool_name: "apply_patch",
+      tool_input: {
+        command: "*** Begin Patch\n*** Add File: captured.txt\n+hello\n*** End Patch\n"
+      },
+      tool_use_id: "call-1",
+      tool_target_is_remote: false
+    }
+  }
+};
+
+function codexCall(call, ctx, command = call.tool_input.command) {
+  const payload = parsePayload(JSON.stringify({ ...call, tool_input: { command } }));
+  return evaluate(payload, ctx, { codex: true });
+}
+
+test("Codex Bash uses PowerShell on Windows and Bash on Linux, including subagent calls", () => {
+  const win = fakeCtx({ platform: "win32", root: "C:/dev/project" });
+  const { shell, subagentShell } = codexCalls.windows;
+  assert.equal(codexCall(shell, win), null);
+  assert.equal(outcome(codexCall(shell, win, "& 'git.exe' push --f`orce")), "deny");
+  assert.equal(outcome(codexCall(subagentShell, win, "& gh pr merge 20 --ad`min")), "deny");
+  const linux = fakeCtx({ root: "/work/project" });
+  assert.equal(codexCall(codexCalls.linux.shell, linux), null);
+  assert.equal(outcome(codexCall(codexCalls.linux.shell, linux, "git push --fo\\rce")), "deny");
+  assert.equal(outcome(bash("git push --fo\\rce", { platform: "win32", cwd: "C:/dev/project" })), "deny");
+  withRepo((cwd) => {
+    const command = process.platform === "win32" ? "& 'git.exe' push --f`orce" : "git push --fo\\rce";
+    const input = JSON.stringify({ ...shell, cwd, tool_input: { command } });
+    const result = runGuard(cwd, input, ["--codex"]);
+    assert.equal(result.status, 0);
+    assert.equal(hookOutput(result)?.permissionDecision, "deny");
+  });
+});
+
+test("Codex patches check every path including both ends of a rename", () => {
+  const { edit, editSeveralFiles } = codexCalls.windows;
+  const root = "C:/dev/project";
+  const win = fakeCtx({
+    root, platform: "win32", dirs: [`${root}/.git`],
+    files: {
+      [`${root}/scripts/sync-agents.mjs`]: "",
+      [`${root}/skills-lock.json`]: JSON.stringify({ skills: { ship: { source: "." } } }),
+    },
+  });
+  const patch = (command) => codexCall(editSeveralFiles, win, command);
+  assert.equal(codexCall(edit, win), null);
+  assert.equal(patch(), null);
+  const several = editSeveralFiles.tool_input.command;
+  const renamed = several.replace("README.md", "README.md\n*** Move to: .codex/agents/new agent.toml");
+  assert.deepEqual(rules(patch(renamed)), ["D2"]);
+  assert.deepEqual(rules(patch(several.replace("README.md", ".claude/skills/demo/SKILL.md"))), ["D1"]);
+  const mixed = [
+    "*** Begin Patch",
+    "*** Update File: .agents/skills/ship/SKILL.md",
+    "*** Move to: local.md",
+    "*** Delete File: .Claude\\skills\\demo\\SKILL.md",
+    "*** Add File: .codex/agents/b.toml",
+    "+hello",
+    "*** End Patch",
+  ].join("\r\n");
+  assert.deepEqual(rules(patch(mixed)), ["D3", "D1", "D2"]);
+  const linux = fakeCtx({ root: "/work/project", dirs: ["/work/project/.git"], files: { "/work/project/scripts/sync-agents.mjs": "" } });
+  const add = codexCalls.linux.edit;
+  assert.equal(codexCall(add, linux), null);
+  assert.equal(outcome(codexCall(add, linux, add.tool_input.command.replace("captured.txt", ".codex/agents/demo.toml"))), "deny");
+  assert.equal(patch(add.tool_input.command.replace("+hello", "+*** Delete File: .codex/agents/example.toml")), null);
+});
+
+test("Codex keeps a mirror denial when another path has an unreadable lock", () => {
+  const root = "/work/project";
+  const ctx = fakeCtx({
+    root, dirs: [`${root}/.git`],
+    files: { [`${root}/scripts/sync-agents.mjs`]: "", [`${root}/skills-lock.json`]: "{" },
+  });
+  const installed = "*** Delete File: .agents/skills/demo/SKILL.md";
+  const mirror = "*** Delete File: .claude/skills/demo/SKILL.md";
+  const patch = (...files) => codexCall(codexCalls.linux.edit, ctx, ["*** Begin Patch", ...files, "*** End Patch"].join("\n"));
+  assert.deepEqual(rules(patch(installed, mirror)), ["D1"]);
+  assert.deepEqual(rules(patch(mirror, installed)), ["D1"]);
+  assert.equal(outcome(patch(installed)), "ask");
+});
 
 // --- Tokenizer -----------------------------------------------------------------------------------
 
@@ -767,6 +943,57 @@ const AGENTS = [
   "",
 ].join("\n");
 
+test("Codex matches repeated lines after the patch anchor and earlier hunks", () => {
+  const root = "/work/project";
+  const text = [
+    "# Rules", "", "Our own rule.", "",
+    "<!-- shared:flow -->", "", "  Example", "Shared text.", "<!-- /shared:flow -->",
+    "", "Example", "Shared text.", "",
+  ].join("\n");
+  const ctx = fakeCtx({ root, dirs: [`${root}/.git`], files: { [`${root}/AGENTS.md`]: text } });
+  const patch = (hunks) =>
+    codexCall(codexCalls.linux.edit, ctx, `*** Begin Patch\n*** Update File: AGENTS.md\n${hunks}\n*** End Patch`);
+
+  assert.equal(patch("@@ # Rules\n-"), null);
+  assert.equal(patch("@@ Shared text.\n-Shared text.\n+local"), null);
+  assert.deepEqual(rules(patch("@@ <!-- shared:flow -->\n-")), ["D4"]);
+  assert.equal(patch("@@ <!-- /shared:flow -->\n-Shared text.\n+local"), null);
+  assert.deepEqual(rules(patch("@@ Our own rule.\n-Shared text.\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n <!-- /shared:flow -->\n+after\n@@\n-Shared text.\n+local"), null);
+  assert.equal(patch("@@\n-Shared text.\n+local\n*** End of File"), null);
+  assert.equal(patch("@@\n-Example  \n+local"), null);
+  assert.deepEqual(rules(patch("@@\n- Example\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n-Example\n+local"), null);
+  assert.deepEqual(rules(patch("@@\n-  Example\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n+before\n <!-- shared:flow -->"), null);
+});
+
+test("Codex patches distinguish protected replacements from edits and deny changes inside shared blocks", () => {
+  const root = "/work/project";
+  const patch = (body, session) => {
+    const files = {
+      [`${root}/AGENTS.md`]: AGENTS,
+      [`${root}/secret`]: "original",
+      [`${root}/docs/agents/guard.md`]: "## Protected paths\n\n- `^secret$` — keep it\n",
+    };
+    if (session) files[`${root}/.git/deliver/run.json`] = JSON.stringify({ session });
+    const ctx = fakeCtx({ root, dirs: [`${root}/.git`], files });
+    return codexCall(codexCalls.linux.edit, ctx, `*** Begin Patch\n${body}\n*** End Patch`);
+  };
+  assert.equal(patch("*** Update File: secret\n@@\n-original\n+changed"), null);
+  assert.equal(outcome(patch("*** Delete File: secret")), "ask");
+  assert.equal(outcome(patch("*** Add File: secret\n+replacement", "session-1")), "deny");
+  assert.equal(outcome(patch("*** Update File: src\n*** Move to: secret", "other")), "ask");
+  assert.equal(outcome(patch("*** Update File: secret\n*** Move to: dest", "session-1")), "deny");
+  assert.deepEqual(rules(patch("*** Delete File: AGENTS.md")), ["D4"]);
+  const update = "*** Update File: AGENTS.md\n@@\n";
+  assert.deepEqual(rules(patch(update + " <!-- shared:flow -->\n+added\n Shared text.")), ["D4"]);
+  assert.deepEqual(rules(patch(update + "-Shared text.\n+new\n <!-- /shared:flow -->")), ["D4"]);
+  assert.deepEqual(rules(patch(update + "-Our own rule.\n+local\n@@\n-<!-- shared:flow -->")), ["D4"]);
+  assert.equal(patch(update + "-Our own rule.\n+local\n \n <!-- shared:flow -->"), null);
+  assert.equal(patch(update + " <!-- /shared:flow -->\n \n-Shared text.\n+local"), null);
+});
+
 function edit(tool, input, options = {}) {
   const ctx = fakeCtx(repo(options));
   return evaluate({ tool, input, cwd: "/repo" }, ctx);
@@ -800,6 +1027,51 @@ test("a worktree's root is its own, and a repository that generates no mirrors i
   const plain = fakeCtx({ dirs: ["/other/.git"] });
   assert.equal(evaluate({ tool: "Edit", input: { file_path: "/other/.claude/skills/a/SKILL.md" } }, plain), null);
   assert.equal(evaluate({ tool: "Edit", input: { file_path: "/home/me/.claude/skills/a/SKILL.md" } }, plain), null);
+});
+
+test("the generated Codex registration survives patches and writes while project hooks stay editable", () => {
+  const file = ".codex/hooks.json";
+  const entry = {
+    matcher: "Bash|apply_patch",
+    hooks: [{ type: "command", command: 'node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --codex', timeout: 10 }],
+  };
+  const own = { matcher: "Bash", hooks: [{ type: "command", command: "node local.mjs" }] };
+  const json = (...entries) => JSON.stringify({ hooks: { PreToolUse: entries } }, null, 2);
+  const current = json(entry, own);
+  const files = { ["/repo/" + file]: current, "/repo/scripts/guard.mjs": "" };
+  const ctx = fakeCtx(repo({ files }));
+  const patch = (body) => evaluate({
+    tool: "apply_patch", cwd: "/repo", input: { command: "*** Begin Patch\n" + body + "\n*** End Patch" },
+  }, ctx);
+  const update = "*** Update File: " + file + "\n";
+  const change = (word, replacement) => {
+    const line = current.split("\n").find((s) => s.includes(word));
+    return "@@\n-" + line + "\n+" + line.replace(word, replacement);
+  };
+  const local = change("local.mjs", "project.mjs");
+  assert.deepEqual(rules(patch("*** Delete File: " + file)), ["D8"]);
+  assert.deepEqual(rules(patch(update + "*** Move to: backup.json")), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("--codex", "--check"))), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("timeout", "other") + "\n" + local)), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("Bash|apply_patch", "Bash"))), ["D8"]);
+  assert.equal(patch(update + local), null);
+  assert.equal(patch(update + '@@\n   "hooks": {\n+    "PostToolUse": [],\n     "PreToolUse": ['), null);
+  assert.deepEqual(rules(patch(update + "@@\n+invalid trailing text")), ["D8"]);
+  assert.deepEqual(rules(patch(update + "@@\n-not found\n+changed")), ["D8"]);
+  const write = (content) => edit("Write", { file_path: file, content }, { files });
+  assert.deepEqual(rules(write(json(own))), ["D8"]);
+  assert.equal(write(json(own, entry)), null);
+  assert.equal(write(json({ ...entry, hooks: [...entry.hooks, ...own.hooks] })), null);
+  const edits = [
+    { old_string: "local.mjs", new_string: "project.mjs" },
+    { old_string: "apply_patch", new_string: "Edit" },
+  ];
+  assert.deepEqual(rules(edit("MultiEdit", { file_path: file, edits }, { files })), ["D8"]);
+  assert.equal(edit("MultiEdit", { file_path: file, edits: edits.slice(0, 1) }, { files }), null);
+  const replace = (old_string, new_string) => edit("Edit", { file_path: file, old_string, new_string }, { files });
+  assert.deepEqual(rules(replace("PreToolUse", "PostToolUse")), ["D8"]);
+  assert.equal(replace("local.mjs", "project.mjs"), null);
+  assert.equal(edit("Write", { file_path: file, content: "{}" }, { files: { ["/repo/" + file]: json(own) } }), null);
 });
 
 test("an Edit overlapping a shared block in AGENTS.md is denied; one outside it passes", () => {
@@ -1051,12 +1323,146 @@ test("deny beats ask, warnings ride along, and allow is never emitted", () => {
 test("parsePayload rejects what is not a payload object", () => {
   assert.throws(() => parsePayload(""), /not a JSON hook payload/);
   assert.throws(() => parsePayload("[1]"), /payload object/);
-  assert.deepEqual(parsePayload('{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/r"}'), {
+  assert.deepEqual(parsePayload('{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"/r","session_id":"s"}'), {
     tool: "Bash",
     input: { command: "ls" },
     cwd: "/r",
+    session: "s",
+    mode: null,
   });
+  assert.equal(parsePayload('{"permission_mode":"auto"}').mode, "auto");
+  assert.equal(parsePayload('{"permission_mode":7}').mode, null);
+  assert.equal(parsePayload('{"permission_mode":""}').mode, null);
+  assert.equal(parsePayload('{"session_id":""}').session, null);
+  assert.equal(parsePayload('{"session_id":7}').session, null);
   assert.equal(edit("Read", { file_path: "/repo/.claude/skills/x" }), null);
+});
+
+// --- Delivery runs -------------------------------------------------------------------------------
+
+const RECORD = "/repo/.git/deliver/run.json";
+const RUN = { [RECORD]: '{"session":"runner","startedAt":"2026-12-26T09:00:00.000Z"}' };
+const duringRun = (command, session, extra = {}) => bash(command, { git: DIRTY, files: RUN, session, ...extra });
+
+test("during a delivery run, what the guard would have asked is denied to the session that owns it", () => {
+  const result = duringRun("git reset --hard", "runner");
+  assert.equal(result.decision, "deny");
+  assert.match(result.reason, /delivery run/);
+  assert.ok(result.reason.includes(bash("git reset --hard", { git: DIRTY }).reason), "keeps what it would have asked");
+  assert.match(result.reason, /park the ticket/);
+});
+
+test("another session in the same clone still gets the prompt during a delivery run", () => {
+  assert.deepEqual(duringRun("git reset --hard", "someone-else"), bash("git reset --hard", { git: DIRTY }));
+});
+
+test("an edit rule's prompt is denied during a delivery run too", () => {
+  const files = { ...RUN, "/repo/docs/agents/guard.md": "## Protected paths\n\n- `^keep\\.txt$` — kept.\n", "/repo/keep.txt": "x" };
+  const write = (session) =>
+    evaluate({ tool: "Write", input: { file_path: "/repo/keep.txt", content: "y" }, cwd: "/repo", session }, fakeCtx(repo({ files })));
+  assert.equal(outcome(write("runner")), "deny");
+  assert.equal(outcome(write("someone-else")), "ask");
+});
+
+test("a delivery run changes no denial, warning or silence", () => {
+  for (const command of ["git push --force origin feat/x", "gh pr merge 1 --squash", "gh pr merge 1 --merge", "ls"]) {
+    assert.deepEqual(duringRun(command, "runner"), bash(command, { git: DIRTY }), command);
+  }
+});
+
+test("a worktree reads the run record of the clone it belongs to", () => {
+  const inWorktree = (pointer, commondir) => {
+    const files = { "/wt/.git": `gitdir: ${pointer}\n`, "/repo/.git/worktrees/wt/commondir": `${commondir}\n`, ...RUN };
+    const ctx = fakeCtx({ root: "/wt", files, git: DIRTY });
+    return outcome(evaluate({ tool: "Bash", input: { command: "git reset --hard" }, cwd: "/wt", session: "runner" }, ctx));
+  };
+  assert.equal(inWorktree("/repo/.git/worktrees/wt", "../.."), "deny");
+  assert.equal(inWorktree("../repo/.git/worktrees/wt", "/repo/.git"), "deny");
+});
+
+test("an unreadable commondir cannot hide a delivery run from a linked worktree", () => {
+  const own = "/repo/.git/worktrees/wt";
+  const pointer = `${own}/commondir`;
+  const files = { "/wt/.git": `gitdir: ${own}\n`, ...RUN };
+  const check = (extra) => fakeCtx({ root: "/wt", files: { ...files, ...extra }, git: DIRTY });
+  assert.deepEqual(deliveryRun(check({ [pointer]: "../..\n" }), "runner"), { active: true, problem: null });
+  // A genuinely absent pointer is normal for a separate Git directory.
+  assert.deepEqual(deliveryRun(check({}), "runner"), { active: false, problem: null });
+  for (const value of [null, "  \n"]) {
+    const ctx = check({ [pointer]: value });
+    const result = deliveryRun(ctx, "someone-else");
+    assert.equal(result.active, true);
+    assert.ok(result.problem.includes(pointer));
+    const payload = { tool: "Bash", input: { command: "git reset --hard" }, session: "runner" };
+    assert.equal(outcome(evaluate(payload, ctx)), "deny");
+  }
+});
+
+test("a submodule reads the run record of its own Git directory, not its parent repository's", () => {
+  const resetIn = (gitDir) => {
+    const files = { "/repo/sub/.git": "gitdir: ../.git/modules/sub\n", [`${gitDir}/deliver/run.json`]: RUN[RECORD] };
+    const ctx = fakeCtx({ root: "/repo/sub", files, git: DIRTY });
+    return outcome(evaluate({ tool: "Bash", input: { command: "git reset --hard" }, cwd: "/repo/sub", session: "runner" }, ctx));
+  };
+  assert.equal(resetIn("/repo/.git/modules/sub"), "deny");
+  assert.equal(resetIn("/repo/.git"), "ask");
+});
+
+test("a worktree made through a network path reads its clone's run record", () => {
+  const shared = "//server/share/repo/.git";
+  const files = {
+    "C:/wt/.git": `gitdir: ${shared}/worktrees/wt\n`,
+    [`${shared}/worktrees/wt/commondir`]: "../..\n",
+    [`${shared}/deliver/run.json`]: RUN[RECORD],
+  };
+  const ctx = fakeCtx({ platform: "win32", root: "C:/wt", files, git: DIRTY });
+  const payload = { tool: "Bash", input: { command: "git reset --hard" }, cwd: "C:\\wt", session: "runner" };
+  assert.equal(outcome(evaluate(payload, ctx)), "deny");
+});
+
+test("a run record the guard cannot read counts as a run in every session, and says how to clear it", () => {
+  for (const text of ["", "{", "null", "[]", "{}", '{"session":""}', '{"session":7}']) {
+    const result = duringRun("git reset --hard", "anyone", { files: { [RECORD]: text } });
+    assert.equal(result.decision, "deny", JSON.stringify(text));
+    assert.match(result.reason, /cannot be read/);
+    assert.match(result.reason, /deliver\.mjs end --force/);
+    assert.ok(result.reason.includes(RECORD));
+  }
+  // There, but unreadable: a folder in its place, or a permission error.
+  assert.equal(outcome(duringRun("git reset --hard", "anyone", { files: {}, dirs: [RECORD] })), "deny");
+});
+
+test("a call that names no session counts as the run's own", () => {
+  assert.equal(outcome(duringRun("git reset --hard", null)), "deny");
+  assert.equal(outcome(bash("git reset --hard", { git: DIRTY })), "ask");
+});
+
+test("only the helper as the Node entry script proves the guard and reports the permission mode", () => {
+  const input = { command: "node .agents/skills/deliver/deliver.mjs prove-guard" };
+  const payload = parsePayload(JSON.stringify({ tool_name: "Bash", tool_input: input, session_id: "runner", permission_mode: "auto" }));
+  const result = evaluate(payload, fakeCtx(repo()));
+  assert.equal(result.decision, "deny");
+  assert.ok(result.reason.includes('--session runner --permission-mode auto --guarded "/repo"'));
+  assert.equal(bash("node scripts/show.mjs deliver.mjs prove-guard"), null);
+  assert.equal(bash("node scripts/show.mjs .agents/skills/deliver/deliver.mjs prove-guard"), null);
+  assert.equal(outcome(bash("node -- deliver.mjs prove-guard")), "deny");
+});
+
+test("the command that proves the guard is on is always denied, with the session id", () => {
+  const prove = "node .agents/skills/deliver/deliver.mjs prove-guard";
+  for (const files of [{}, RUN, { [RECORD]: "{" }]) {
+    const result = bash(prove, { files, session: "abc-123" });
+    assert.equal(result.decision, "deny");
+    assert.match(result.reason, /guard is on/);
+    assert.match(result.reason, /session id: abc-123\. /);
+  }
+  assert.match(bash(prove).reason, /session id: unknown\. .*--session unknown --permission-mode unknown /);
+  const ps = "node.exe C:\\repo\\.agents\\skills\\deliver\\deliver.mjs prove-guard";
+  assert.match(bash(ps, { tool: "PowerShell", session: "abc" }).reason, /session id: abc\. /);
+  assert.match(bash(`cd sub && ${prove}`, { session: "abc" }).reason, /session id: abc\. /);
+  for (const other of ["node .agents/skills/deliver/deliver.mjs status", "echo deliver.mjs prove-guard", "node x.mjs prove-guard"]) {
+    assert.equal(bash(other, { session: "abc" }), null, other);
+  }
 });
 
 // --- Spawned, as Claude Code runs it -------------------------------------------------------------
@@ -1089,6 +1495,61 @@ test("spawned: bad stdin asks, and the exit code is 0", () => {
     const out = hookOutput(result);
     assert.equal(out.permissionDecision, "ask");
     assert.match(out.permissionDecisionReason, /guard failed/);
+  });
+});
+
+test("spawned: a guard that fails during a delivery run denies instead of asking", () => {
+  withRepo((root) => {
+    mkdirSync(path.join(root, ".git", "deliver"));
+    writeFileSync(path.join(root, ".git", "deliver", "run.json"), '{"session":"runner"}');
+    const out = hookOutput(runGuard(root, "not json"));
+    assert.equal(out.permissionDecision, "deny");
+    assert.match(out.permissionDecisionReason, /guard failed/);
+  });
+});
+
+test("spawned: a guard that cannot read its surroundings never lets the call through", () => {
+  withRepo((root) => {
+    const run = (broken, input, ...args) =>
+      spawnSync(process.execPath, ["--import", `data:text/javascript,${broken}`, path.join(root, "scripts", "guard.mjs"), ...args], { input, encoding: "utf8" });
+    const judged = (broken, command, session) => {
+      const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root, session_id: session });
+      return hookOutput(run(broken, input))?.permissionDecision;
+    };
+    const deletedFolder = "process.cwd=()=>{throw new Error('uv_cwd')}";
+    assert.equal(judged(deletedFolder, "git push --force origin feat/x"), "deny");
+    assert.equal(judged(deletedFolder, "git clean -xfd"), "ask");
+    const noHome = "import os from 'node:os';os.homedir=()=>{throw new Error('no home')}";
+    assert.equal(judged(noHome, "git push --force origin feat/x"), "ask");
+
+    mkdirSync(path.join(root, ".git", "deliver"));
+    writeFileSync(path.join(root, ".git", "deliver", "run.json"), '{"session":"runner"}');
+    assert.equal(judged(noHome, "git clean -xfd", "runner"), "deny");
+    assert.equal(judged(noHome, "git clean -xfd", "someone-else"), "ask");
+    const query = run(noHome, "", "--delivery-run", "runner");
+    assert.deepEqual(JSON.parse(query.stdout), { active: true, problem: null });
+  });
+});
+
+test("spawned: a repository's own hook gets the guard's answer about a run", () => {
+  withRepo((root) => {
+    const ask = (...session) => {
+      const result = runGuard(root, "", ["--delivery-run", ...session]);
+      assert.equal(result.status, 0);
+      return JSON.parse(result.stdout);
+    };
+    const record = path.join(root, ".git", "deliver", "run.json");
+    assert.deepEqual(ask("runner"), { active: false, problem: null });
+    mkdirSync(path.dirname(record));
+    writeFileSync(record, '{"session":"runner"}');
+    assert.deepEqual(ask("runner"), { active: true, problem: null });
+    assert.deepEqual(ask("someone-else"), { active: false, problem: null });
+    assert.equal(ask().active, true);
+    assert.equal(ask("").active, true);
+    writeFileSync(record, "{");
+    const unreadable = ask("someone-else");
+    assert.equal(unreadable.active, true);
+    assert.match(unreadable.problem, /cannot be read/);
   });
 });
 
