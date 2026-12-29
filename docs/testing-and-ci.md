@@ -295,13 +295,16 @@ across a reload. The default theme is the one `screens.spec.ts` covers.
 OpenStreetMap's answers replaced by the recorded Torrey Pines South (holes 3 and
 8 mapped). It covers the course guide, how hole 3 plays (in every base theme,
 for the grades' colours), the Score screen's summary line, a hole note, making
-a round a tournament round and back, and club suggestions: the hole map's card,
-its lie choice, planning from a tapped point, and the Score screen's line in a
-round.
-The card and the line are photographed on their own. On the Score screen it
-photographs only the hole preview and its line; the rest of that page is covered
-by `score, hole by hole`, and its Next button and Course guide chip rendered a
-shade apart between runs there.
+a round a tournament round and back, and club suggestions. On the hole map it
+captures the club suggestion card on its own and checks the lie choice and
+planning from a tapped point.
+
+On Score, `score, a mapped hole` captures only the hole preview and the
+yardage line, each in its own screenshot. `score, hole by hole` already covers
+the rest of the screen, and the edges of the Next button and Course guide chip
+varied slightly between runs. The separate `club suggestion, on Score in a round`
+test captures the club suggestion button as `score-club-suggestion.png` in
+both `phone` and `reflow-320`.
 
 Baselines only compare cleanly against the renderer that made them, so the CI
 job runs inside `mcr.microsoft.com/playwright:v<version>-noble`.
