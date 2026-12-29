@@ -138,6 +138,29 @@ updates:
           - minor
           - patch
 
+  # ── The support site ───────────────────────────────────────────────────────
+  # Its own manifest, which only Cloudflare's Workers Builds installs. The tools
+  # in it release several times a week and never reach the app, so one grouped
+  # pull request a week is enough.
+  - package-ecosystem: npm
+    directory: "/site"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/New_York
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+      prefix-development: deps(dev)
+    groups:
+      site:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
   # ── The workflows ──────────────────────────────────────────────────────────
   # Actions go stale quietly: a deprecated runtime is a warning long before it
   # is a failure, and nobody reads warnings.

@@ -1,0 +1,12 @@
+{
+  "name": "pressgolf-site",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "preview": "wrangler preview",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

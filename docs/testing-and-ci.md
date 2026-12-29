@@ -183,8 +183,9 @@ rules and the workflow's shape. How a release is cut, and the App's secrets:
 
 `site/` is a Cloudflare Worker that serves [pressgolf.cc](https://pressgolf.cc):
 four static pages in `site/public/`, and the two pages the account emails link
-to, which the Worker renders. There is no build step of the repository's own;
-Wrangler bundles the TypeScript Worker on deploy.
+to, which the Worker renders. Wrangler bundles the TypeScript Worker on deploy. It
+is pinned in the site's own `package.json` and `package-lock.json`, which Workers
+Builds installs with `npm ci`; the root `npm ci` leaves them alone.
 
 | URL | Page |
 |---|---|
@@ -201,19 +202,32 @@ is replaced.
 
 Cloudflare's Workers Builds deploys it on a push to `main`, not this repo's CI.
 The Worker is `pressgolf-site` (the `name` in `site/wrangler.jsonc` must match
-it), its root directory is `site`, its deploy command is `npx wrangler deploy`,
-and its build watch path is `site/*`. Pushes to other branches build a Preview
-even when no files in that path changed. The Preview command,
-`npx wrangler preview`, needs the (empty) `previews` block in the
-config. `pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
+it), its root directory is `site`, and its build watch path is `site/*`. Pushes to
+other branches build a Preview even when no files in that path changed.
+`pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
+
+The commands are scripts in `site/package.json`, so a pull request can change what
+they run. The maintainer sets two values in the Cloudflare dashboard, under the
+Worker's **Settings → Build**, and leaves the build command empty:
+
+| Dashboard setting | Value | Runs |
+|---|---|---|
+| Deploy command | `npm run deploy` | `wrangler deploy`, on `main` |
+| Preview command | `npm run preview` | `wrangler preview`, on every other branch; it needs the (empty) `previews` block in the config |
+
+Until the maintainer has made that change (#532), the dashboard still holds
+`npx wrangler deploy` and `npx wrangler preview`, which run the same pinned
+Wrangler. Afterwards, a branch cut before the scripts existed fails its Preview
+build until it is updated from `main`; that check isn't required for merging.
+
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
-`site/public/`. To try it locally, run `npx wrangler dev` in `site/`.
+`site/public/`. To try it locally, run `npm ci` and then `npm run dev` in `site/`.
 
 The reset and confirmation pages call the Supabase Auth API with two Worker
 secrets, `SUPABASE_URL` and `SUPABASE_ANON_KEY`, set in the Cloudflare dashboard
 and never in the repository or `site/wrangler.jsonc`. A Workers Builds deploy
-keeps them. Without them, as in a Preview or a local `wrangler dev`, both pages
+keeps them. Without them, as in a Preview or a local `npm run dev`, both pages
 say to try again later. How the pages use a link's token is in
 [architecture.md](architecture.md#password-reset-and-email-confirmation).
 
@@ -534,8 +548,9 @@ still make the next one. With no bypass list, fixing a wrong tag means setting
 the ruleset's enforcement to Disabled, fixing the tag and setting it back to
 Active.
 
-GitHub secret scanning and push protection are enabled. Dependabot checks npm
-and GitHub Actions daily at 05:00 America/New_York. Workflow actions are pinned
+GitHub secret scanning and push protection are enabled. Dependabot checks the app's
+npm packages and GitHub Actions daily at 05:00 America/New_York, and the support
+site's npm packages on Mondays. Workflow actions are pinned
 to full commit SHAs; Dependabot groups their updates so the pin can move through
 normal review.
 
