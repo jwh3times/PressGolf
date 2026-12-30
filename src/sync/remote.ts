@@ -446,8 +446,8 @@ const ON_THEIR_OWN = ['clubs', 'bag_settings', 'marks'] as const;
 type OnTheirOwn = (typeof ON_THEIR_OWN)[number];
 
 /**
- * Reconciles one account's data, once: its first contact since the app started, or since
- * signing in.
+ * Reconciles one account's data: first contact when the app starts or someone signs in, and
+ * again when a later sync has to look at what the account has, as on coming back to Press (#562).
  *
  * A phone with nothing on it and no record takes the account's season. Any other compares
  * its data and the account's with `lastSynced`, what the account had when this phone last

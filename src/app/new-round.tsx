@@ -46,7 +46,7 @@ export default function NewRoundScreen() {
   const [courseId, setCourseId] = useState<string | null>(
     group?.defaultCourseId ?? store.myCourses[0]?.id ?? null,
   );
-  const [selected, setSelected] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
+  const [ticked, setTicked] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
   // As this phone last left the switch (#410). Starting without touching it leaves that as it is.
   const [tournament, setTournament] = useState(store.tournamentNext);
   const [changedTournament, setChangedTournament] = useState(false);
@@ -74,12 +74,12 @@ export default function NewRoundScreen() {
         : null;
   // In the group's roster order, which is the tee order, not the order of tapping. Someone
   // ticked can have left the group since, on the account's other phone (#562).
-  const playing = group.players.filter((p) => selected.includes(p.id));
+  const playing = group.players.filter((p) => ticked.includes(p.id));
   // One player is enough: a solo round, with no games (#349).
   const canStart = course != null && playing.length >= 1;
 
   const toggle = (id: PlayerId) =>
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setTicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const start = () => {
     if (!course) return;
@@ -201,7 +201,7 @@ export default function NewRoundScreen() {
       <View style={{ gap: 10 }}>
         <Eyebrow>Who’s playing</Eyebrow>
         {group.players.map((p) => {
-          const on = selected.includes(p.id);
+          const on = ticked.includes(p.id);
           return (
             <Pressable
               key={p.id}

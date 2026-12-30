@@ -125,11 +125,17 @@ async function goThrough(...states: AppStateStatus[]) {
   for (const state of states) await act(async () => appStateListeners.forEach((listener) => listener(state)));
 }
 
-/** Leaves Press open in the background for this long and comes back to it, as iOS reports it. No timer runs meanwhile. */
-async function comeBackAfter(minutes: number) {
+/** Leaves Press open in the background for this long, as iOS reports it. No timer runs meanwhile. */
+async function leaveFor(minutes: number) {
   await goThrough('inactive', 'background');
   jest.setSystemTime(Date.now() + minutes * 60_000);
-  await goThrough('inactive', 'active');
+}
+
+const comeBack = () => goThrough('inactive', 'active');
+
+async function comeBackAfter(minutes: number) {
+  await leaveFor(minutes);
+  await comeBack();
 }
 
 /** The tables the server is asked for from now on, while it answers as ever. */
@@ -1571,10 +1577,9 @@ describe('coming back to Press (#562)', () => {
       }),
     );
 
-    await goThrough('inactive', 'background');
-    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await leaveFor(15);
     await act(async () => store.setScore(live.playerIds[0], 0, 4));
-    await goThrough('inactive', 'active');
+    await comeBack();
     await wait(10_000);
 
     syncedByNow();
@@ -1595,9 +1600,8 @@ describe('coming back to Press (#562)', () => {
       }),
     );
 
-    await goThrough('inactive', 'background');
-    jest.setSystemTime(Date.now() + 15 * 60_000);
-    await goThrough('inactive', 'active');
+    await leaveFor(15);
+    await comeBack();
     await act(async () => {
       store.setScore(ann, 1, 5);
       store.setScore(ben, 0, 7);
@@ -1653,11 +1657,10 @@ describe('coming back to Press (#562)', () => {
     const posted = await postedOnA();
     const mine = newRound();
 
-    await goThrough('inactive', 'background');
-    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await leaveFor(15);
     mockServer.goOffline(refused);
     await act(async () => store.startRound(mine));
-    await goThrough('inactive', 'active');
+    await comeBack();
     await wait(10_000);
     expect(store.sync.status).toBe('error');
     expect(ids(store.rounds)).toEqual(expect.arrayContaining(ids([first, mine])));
@@ -1683,6 +1686,66 @@ describe('coming back to Press (#562)', () => {
     mockServer.goOnline();
 
     await act(async () => store.addClub('Driver'));
+    await wait(10_000);
+
+    syncedByNow();
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    await close('B');
+  });
+
+  it.each([
+    ['a catch-up', () => comeBackAfter(15)],
+    [
+      'an ordinary backup',
+      async () => {
+        await act(async () => store.addClub('Driver'));
+        await wait(2500);
+        expect(store.sync.status).toBe('syncing');
+      },
+    ],
+  ])('keeps every score entered on a shared card while %s runs', async (_what, begin) => {
+    let outing!: Outing;
+    let card!: Round;
+    await on('A', () => {
+      card = newRound();
+      outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
+      card = { ...card, outingId: outing.id };
+      store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
+    });
+    mockServer.set('outing_members', [{ outing_id: outing.id, user_id: 'ann', owner_id: 'ann' }]);
+    await on('B', () => store.setActiveRound(card.id));
+    const [ann, ben] = card.playerIds;
+    await openSinceBefore('B', () => on('A', () => store.setScore(ben, 0, 6)));
+
+    mockServer.takeOver(100);
+    await begin();
+    for (let hole = 0; hole < 12; hole += 1) {
+      await wait(1000);
+      await act(async () => store.setScore(ann, hole, 4));
+    }
+    await wait(30_000);
+
+    const fours = Array(12).fill(4);
+    expect(roundOf(card.id)(store)?.scores[ann].slice(0, 12)).toEqual(fours);
+    expect(roundOf(card.id)(store)?.scores[ben][0]).toBe(6);
+    const sent = mockServer.rows('scores').filter((row) => row.player_id === ann && row.round_id === card.id && row.strokes === 4);
+    expect(sent).toHaveLength(12);
+    await close('B');
+  });
+
+  it('tries again when Press was left before its first sync had even begun', async () => {
+    const posted = await postedOnA();
+    await close('B');
+    mockServer.goOffline();
+    const { currentState } = AppState;
+    AppState.currentState = 'background';
+    await start('B');
+    await wait(10_000);
+    AppState.currentState = currentState;
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+
+    await goThrough('active');
     await wait(10_000);
 
     syncedByNow();

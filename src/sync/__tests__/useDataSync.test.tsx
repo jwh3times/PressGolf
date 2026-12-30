@@ -792,8 +792,8 @@ describe('move notices, after an organiser deletes their account', () => {
     expect(input.onMoveNotices).toHaveBeenCalledWith(gone, expect.anything());
     expect(sent(mockReconcile.mock.calls[1][0])).toEqual({ outings: [], dayRounds: 0 });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
-    // The merge after it starts from the moved documents, whether or not the store has rendered them.
-    expect(mockMergeShared.mock.calls.at(-1)?.[0].outings[0].detached).toBe(true);
+    // Nothing is merged into the documents from before the move: the push after it does that, from the store's.
+    expect(mockMergeShared).not.toHaveBeenCalled();
   });
 
   it('reads the shared pull first when they change something, and goes through first contact, since every id it pushed has moved', async () => {
@@ -955,7 +955,7 @@ describe('courses the admin removed (#382)', () => {
     expect(mockPullRemovals.mock.invocationCallOrder[0]).toBeLessThan(mockReconcile.mock.invocationCallOrder[0]);
   });
 
-  it('before a push in a running session, and the merge after it starts from the swapped documents', async () => {
+  it('before a push in a running session, and merges nothing into the documents from before the swap', async () => {
     const input = options();
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
@@ -969,7 +969,7 @@ describe('courses the admin removed (#382)', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(input.onCourseRemovals).toHaveBeenCalledWith(merged, expect.anything());
-    expect(mockMergeShared.mock.calls.at(-1)?.[0].courses.map((c) => c.id)).not.toContain(course.id);
+    expect(mockMergeShared).not.toHaveBeenCalled();
   });
 
   it("doesn't carry on once sync has gone off while it read the removals or the kept course", async () => {

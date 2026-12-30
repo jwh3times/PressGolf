@@ -5,7 +5,8 @@ import { useState } from 'react';
  *
  * The text is held here as typed, so "69." or "+" part-way through is not rewritten under the
  * thumb. A number that changes from elsewhere, as when Press catches up with another phone
- * (#562), replaces it unless the box has focus: then what's being typed wins.
+ * (#562), replaces it, but not while the box has focus: what's typed there wins, and only a
+ * box left without typing takes the new number.
  */
 export function useNumberBox({
   stored,

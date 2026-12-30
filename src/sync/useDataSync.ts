@@ -7,7 +7,7 @@ import { deletesAnItem } from './diff';
 import type { LastSynced } from './last-synced';
 import { changesAnything, mergeShared } from './merge-shared';
 import { carryingEdits, withRows } from './merge-synced';
-import { applyFollowed, applyMoveNotices, followMoveNotices, keepingPhoneOnly, type MoveNotice } from './move-notices';
+import { applyMoveNotices, followMoveNotices, keepingPhoneOnly, type MoveNotice } from './move-notices';
 import { coursesUsed, emptySnapshot, fromRows, seenIn, toRows, type Documents, type SeenCells, type Snapshot } from './rows';
 import { accountGone } from './supabase';
 
@@ -80,7 +80,7 @@ export async function syncFailure(error: unknown): Promise<SyncState> {
 const PUSH_DELAY_MS = 2500;
 
 /**
- * How long after first contact last went through that coming back to Press makes it again (#562).
+ * How long after the last catch-up that coming back to Press makes another (#562).
  * It reads every table of the account's, dozens of requests, so not each time a golfer
  * unlocks their phone on the course.
  */
@@ -119,7 +119,7 @@ export function useDataSync(options: {
   const { enabled, documents, lastSynced, onSynced, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen } = options;
   const [state, setState] = useState<SyncState>(OFF);
   // Goes up to ask for a push when no document may change to bring one.
-  const [another, setAnother] = useState(0);
+  const [pushesAsked, setPushesAsked] = useState(0);
 
   // What the account had after the last sync. Later pushes diff against this to work out
   // what was deleted, rather than pulling the whole lot again. It comes from the store, with
@@ -138,9 +138,9 @@ export function useDataSync(options: {
   const session = useRef(0);
   // The last sync failed, as with no signal, rather than being still to finish.
   const failed = useRef(false);
-  // When first contact last went through this session. A push doesn't count: it reads nothing of the account's.
-  const lastContact = useRef<number | null>(null);
-  // The golfer came back to Press long enough after that, so the next push is first contact again, until one goes through (#562).
+  // When the last catch-up went through. A push isn't one: it reads nothing of the account's.
+  const lastCatchUp = useRef<number | null>(null);
+  // The golfer came back to Press long enough after that, so the next push is a catch-up, until one goes through (#562).
   const due = useRef(false);
   // The push below, with the documents as last rendered.
   const pushNow = useRef<() => void>(() => {});
@@ -172,6 +172,11 @@ export function useDataSync(options: {
     // account had goes with the rest at the next push rather than onto the phone.
     if (record.current?.erased && !began?.erased) synced.current({ account, has, erased: true });
     else synced.current({ account, has }, change);
+  }, []);
+
+  const schedule = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => pushNow.current(), PUSH_DELAY_MS);
   }, []);
 
   const fail = useCallback(async (error: unknown, stillOn: () => boolean) => {
@@ -216,7 +221,7 @@ export function useDataSync(options: {
     const outcome = await reconcile(local, seenLast.current, began && !began.erased ? began : null);
     if (!stillOn()) return null;
     sharedHas.current = outcome.shared;
-    lastContact.current = Date.now();
+    lastCatchUp.current = Date.now();
     due.current = false;
     const { account } = outcome;
     if (outcome.status === 'nothing-to-do') {
@@ -231,7 +236,7 @@ export function useDataSync(options: {
     return has;
   }, [keep]);
 
-  // First contact, when the app starts or someone signs in. Signing out or switching to demo
+  // First contact, when the app starts or someone signs in; a push makes it again when it has to. Signing out or switching to demo
   // data ends it, so the next sign-in starts with a pull and not a blind push. The record
   // stays, for that pull to be compared with.
   useEffect(() => {
@@ -270,7 +275,7 @@ export function useDataSync(options: {
   }, [enabled, fail, followServer, contact]);
 
   // Everything after that: push what changed, debounced. If first contact failed, the next
-  // change makes it again.
+  // change, or coming back to Press, makes it again.
   useEffect(() => {
     if (!enabled) return;
 
@@ -279,7 +284,7 @@ export function useDataSync(options: {
       // Still busy, as on a slow connection. Dropping this would leave an edit, or the
       // merge after first contact, waiting for the next edit.
       if (inFlight.current) {
-        timer.current = setTimeout(push, PUSH_DELAY_MS);
+        schedule();
         return;
       }
       const began = record.current;
@@ -288,7 +293,7 @@ export function useDataSync(options: {
       // makes it again (#561), never a push against a record from before.
       if (!server && !failed.current) return;
       if (server && began?.has !== server) {
-        timer.current = setTimeout(push, PUSH_DELAY_MS);
+        schedule();
         return;
       }
       const started = session.current;
@@ -300,8 +305,8 @@ export function useDataSync(options: {
           const stillOn = () => session.current === started;
           const read = await followServer(documents, stillOn);
           if (!read) return;
-          const { held, notices, taken, removals, library } = read;
-          let has: Snapshot | null;
+          const { held } = read;
+          let has: Snapshot;
           // The account's other phone may have scored in what this one just deleted, or played
           // a round with it, and only first contact looks. Erasing means all of it, so it doesn't,
           // even with a catch-up due, which would bring it all back.
@@ -322,27 +327,23 @@ export function useDataSync(options: {
           } else {
             // With move notices, every id it last pushed has moved, so a diff would read each cell
             // as changed and send a blank over a score it hasn't seen. First contact knows better.
-            has = await contact(held, began, stillOn);
-            if (!has) return;
-          }
-          // Only now, with this phone's edits safely up, is it safe to let the
-          // server's copy of a shared day win.
-          sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
-          if (session.current !== started) return;
-          // What first contact brought isn't rendered yet, so a merge into `latest` would drop
-          // it, and the next push would read that as deleted here. Another push merges instead,
-          // asked for because a phone that only watches changes nothing to bring one (#562).
-          if (looksFirst && record.current?.has !== has) {
-            setAnother((n) => n + 1);
+            if (!(await contact(held, began, stillOn))) return;
+            // The shared merge is left to another push, as it is at start: what was entered
+            // meanwhile goes up first. It's asked for, because a phone that only watches
+            // changes nothing to bring one (#562).
+            setPushesAsked((n) => n + 1);
             setState({ status: 'synced', at: Date.now(), message: null });
             return;
           }
-          const incoming = fromRows(sharedHas.current);
-          // The store may not have rendered the notices, or the removals, yet.
-          const current = followRemovals(applyFollowed(latest.current, notices, taken), removals, library);
-          const merged = mergeShared(current, incoming, createdCourses(has));
-          if (changesAnything(current, merged)) shared.current(merged);
-          caughtUp.current(seenIn(sharedHas.current));
+          sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
+          if (session.current !== started) return;
+          // The server's copy of a shared day wins, which is only safe with all this phone's
+          // edits up. One made since this push began isn't, and is bringing its own push.
+          if (latest.current === documents) {
+            const merged = mergeShared(documents, fromRows(sharedHas.current), createdCourses(has));
+            if (changesAnything(documents, merged)) shared.current(merged);
+            caughtUp.current(seenIn(sharedHas.current));
+          }
           setState({ status: 'synced', at: Date.now(), message: null });
         } catch (error) {
           await fail(error, () => session.current === started);
@@ -353,18 +354,15 @@ export function useDataSync(options: {
     };
 
     pushNow.current = push;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(push, PUSH_DELAY_MS);
+    schedule();
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [enabled, documents, fail, followServer, contact, keep]);
+  }, [enabled, documents, fail, followServer, contact, keep, schedule]);
 
   useEffect(() => {
-    if (!enabled || another === 0) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => pushNow.current(), PUSH_DELAY_MS);
-  }, [enabled, another]);
+    if (enabled && pushesAsked > 0) schedule();
+  }, [enabled, pushesAsked, schedule]);
 
   // Coming back to Press (#562): try again what failed, and catch up if it's been a while.
   useEffect(() => {
@@ -373,14 +371,15 @@ export function useDataSync(options: {
     let on = true;
     const cameBack = () => {
       if (!on) return;
-      if (lastContact.current !== null && Date.now() - lastContact.current >= CATCH_UP_AFTER_MS) due.current = true;
+      if (lastCatchUp.current !== null && Date.now() - lastCatchUp.current >= CATCH_UP_AFTER_MS) due.current = true;
       if (!due.current && !failed.current) return;
       if (timer.current) clearTimeout(timer.current);
       pushNow.current();
     };
 
     // Only from the background: pulling down the notifications on iOS is `inactive` and back.
-    let away = false;
+    // Press may have been left already, before it had loaded.
+    let away = AppState.currentState === 'background';
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'background') away = true;
       if (next !== 'active' || !away) return;
