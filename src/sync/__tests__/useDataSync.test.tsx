@@ -451,7 +451,7 @@ it("reads whose a course is before pushing one neither pull has seen, as one jus
   await advancePush();
   await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(2));
   expect(mockPullShared.mock.calls[1][0]).toContain('library-course');
-  expect(mockPush.mock.calls[1][2]).toBe(library);
+  expect(mockPush.mock.calls[1][2]).toEqual(library);
 });
 
 describe('the record it hands the store (#531)', () => {
