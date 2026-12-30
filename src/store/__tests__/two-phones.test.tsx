@@ -1424,7 +1424,26 @@ describe('a phone opened with no signal', () => {
     await close('B');
   });
 
-  it("keeps and brings down what the other phone added, and still sends its own deletion, at that edit (#561)", async () => {
+  it('brings down what the other phone added at that edit, though it deleted nothing itself (#561)', async () => {
+    const posted = newRound();
+    await on('A', () => {
+      store.startRound(posted);
+      store.completeRound(posted.id);
+    });
+    const mine = newRound();
+    await openWithNoSignal();
+
+    await act(async () => store.startRound(mine));
+    await wait(10_000);
+
+    syncedByNow();
+    const all = ids([first, posted, mine]);
+    expect(roundsOnServer()).toEqual(all);
+    expect(ids(store.rounds)).toEqual(all);
+    await close('B');
+  });
+
+  it('keeps and brings down what the other phone added, and still sends its own deletion, at that edit (#561)', async () => {
     const posted = newRound();
     await on('A', () => {
       store.startRound(posted);
