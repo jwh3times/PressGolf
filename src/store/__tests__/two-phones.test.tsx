@@ -1398,3 +1398,48 @@ describe('while the first sync runs', () => {
     ]);
   });
 });
+
+describe('a phone opened with no signal', () => {
+  /** Opens Press on B with no signal, for its first sync to fail, and then brings the signal back. */
+  async function openWithNoSignal(meanwhile: () => void = () => {}) {
+    mockServer.goOffline();
+    await start('B');
+    await wait(10_000);
+    await act(async () => meanwhile());
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+  }
+
+  it('backs up at the next edit once the signal is back, with no restart (#561)', async () => {
+    const mine = newRound();
+    await openWithNoSignal(() => store.startRound(mine));
+
+    await act(async () => store.setScore(mine.playerIds[0], 0, 4));
+    await wait(10_000);
+
+    syncedByNow();
+    expect(roundsOnServer()).toEqual(ids([first, mine]));
+    expect(mockServer.rows('scores').filter((row) => row.round_id === mine.id && row.strokes === 4)).toHaveLength(1);
+    await close('B');
+  });
+
+  it("keeps and brings down what the other phone added, and still sends its own deletion, at that edit (#561)", async () => {
+    const posted = newRound();
+    await on('A', () => {
+      store.startRound(posted);
+      store.completeRound(posted.id);
+    });
+    const mine = newRound();
+    await openWithNoSignal(() => store.deleteRound(first.id));
+
+    await act(async () => store.startRound(mine));
+    await wait(10_000);
+
+    syncedByNow();
+    const all = ids([posted, mine]);
+    expect(roundsOnServer()).toEqual(all);
+    expect(ids(store.rounds)).toEqual(all);
+    await close('B');
+  });
+});

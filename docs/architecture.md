@@ -755,7 +755,8 @@ When the two Supabase public variables are present and a user is signed in,
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
    nothing merges it. A timer that fires while another sync is in flight tries again
-   rather than being dropped.
+   rather than being dropped. When a sync fails, the next local change tries again; if first
+   contact failed, as with no signal, that's first contact again and never a push (#561).
 
 <a id="the-last-synced-record"></a>**The last-synced record** (#531,
 [ADR 0002](adr/0002-a-phone-remembers-what-it-last-synced.md)). One account can be on two

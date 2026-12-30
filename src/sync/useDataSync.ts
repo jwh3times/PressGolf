@@ -126,6 +126,8 @@ export function useDataSync(options: {
   const running = useRef<Promise<void>>(Promise.resolve());
   // Goes up each time sync goes off, so a push that outlives it knows to leave things alone.
   const session = useRef(0);
+  // This session's first contact failed, as with no signal, rather than being still to finish.
+  const missed = useRef(false);
   // The account was deleted on another phone: every write would be refused, so none is tried.
   const gone = useRef(false);
   const synced = useRef(onSynced);
@@ -223,6 +225,7 @@ export function useDataSync(options: {
     if (handedOver.current) return;
 
     let cancelled = false;
+    missed.current = false;
     running.current = (async () => {
       inFlight.current = true;
       setState({ status: 'syncing', at: null, message: null });
@@ -236,7 +239,9 @@ export function useDataSync(options: {
         if (cancelled) return;
         setState({ status: 'synced', at: Date.now(), message: null });
       } catch (error) {
-        if (!cancelled) await fail(error, () => !cancelled);
+        if (cancelled) return;
+        missed.current = true;
+        await fail(error, () => !cancelled);
       } finally {
         inFlight.current = false;
       }
@@ -247,7 +252,8 @@ export function useDataSync(options: {
     };
   }, [enabled, fail, followServer, contact]);
 
-  // Everything after that: push what changed, debounced.
+  // Everything after that: push what changed, debounced. If first contact failed, the next
+  // change makes it again.
   useEffect(() => {
     if (!enabled) return;
 
@@ -259,13 +265,15 @@ export function useDataSync(options: {
         timer.current = setTimeout(push, PUSH_DELAY_MS);
         return;
       }
-      if (!handedOver.current) return;
       const began = record.current;
-      if (!began || began.has !== handedOver.current) {
+      const server = handedOver.current;
+      // Nothing says yet what the account has. If that's because first contact failed, this
+      // makes it again (#561), never a push against a record from before.
+      if (!server && !missed.current) return;
+      if (server && began?.has !== server) {
         timer.current = setTimeout(push, PUSH_DELAY_MS);
         return;
       }
-      const server = began.has;
       const started = session.current;
       inFlight.current = true;
       running.current = (async () => {
@@ -278,7 +286,7 @@ export function useDataSync(options: {
           let has: Snapshot | null;
           // The account's other phone may have scored in what this one just deleted, or played
           // a round with it, and only first contact looks. Erasing means all of it, so it doesn't.
-          const looksFirst = held !== documents || (!began.erased && deletesAnItem(server, toRows(held)));
+          const looksFirst = !began || !server || held !== documents || (!began.erased && deletesAnItem(server, toRows(held)));
           if (!looksFirst) {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
