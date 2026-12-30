@@ -52,7 +52,7 @@
   (`Protect main`, `Protect Release Tags`) changes;
   a change starts or stops needing a local check (§ Local checks, the list people follow;
   `/open-pr` runs its own copy, `docs/agents/open-pr.md` § Fast checks, so a change to which
-  paths call for the integration tests goes in both).
+  paths call for the integration tests or the site's check goes in both).
 - `docs/account-deletion-device-check.md` — two-phone walkthrough and results sheet for #215.
   **When:** account deletion, signed-out erase, shared outings, sync or the controls used
   to check them change.
