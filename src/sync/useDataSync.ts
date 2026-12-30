@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Course } from '../domain/types';
+import { recordAfterMerge, withScores } from './baseline';
 import { followRemovals, type CourseRemoval } from './course-removals';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
 import { deletesAnItem } from './diff';
@@ -92,7 +93,8 @@ export function useDataSync(options: {
   // session's first contact.
   const record = useRef(lastSynced);
   const handedOver = useRef<Snapshot | null>(null);
-  // The shared outings as last pulled: which of the phone's rows are someone else's.
+  // The shared outings as the phone last took them, with what it has sent since: which of its
+  // rows are someone else's, and which boxes on their card it has changed.
   const sharedHas = useRef<Snapshot>(emptySnapshot());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
@@ -279,14 +281,18 @@ export function useDataSync(options: {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
             if (holdsUnseenCourse(held, server, sharedHas.current)) {
-              sharedHas.current = await pullSharedOutings(heldCourses(held));
+              const pulled = await pullSharedOutings(heldCourses(held));
               if (!stillOn()) return;
+              // Not its scores and junk: the phone hasn't taken those yet (#567).
+              sharedHas.current = { ...pulled, scores: sharedHas.current.scores, junk: sharedHas.current.junk };
             }
-            has = await pushChanges(toRows(held), server, sharedHas.current);
+            const sent = toRows(held);
+            has = await pushChanges(sent, server, sharedHas.current);
             // Sync went off meanwhile. Writing this down would undo the reset, and
             // coming back on would then skip first contact, trusting a server that
             // a failed account deletion may have emptied.
             if (!stillOn()) return;
+            sharedHas.current = withScores(sharedHas.current, sent.scores);
             keep(began, began.account, has);
           } else {
             // With move notices, every id it last pushed has moved, so a diff would read each cell
@@ -299,14 +305,20 @@ export function useDataSync(options: {
             setState({ status: 'synced', at: Date.now(), message: null });
             return;
           }
-          sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
+          const pulled = await pullSharedOutings(heldCourses(latest.current));
           if (session.current !== started) return;
           // The server's copy of a shared day wins, which is only safe with all this phone's
-          // edits up. One made since this push began isn't, and is bringing its own push.
+          // edits up. One made since this push began isn't, and is bringing its own push. Until
+          // then the pull isn't one to compare with either: the phone hasn't got what's in it (#567).
           if (latest.current === documents) {
-            const merged = mergeShared(documents, fromRows(sharedHas.current), createdCourses(has));
-            if (changesAnything(documents, merged)) shared.current(merged);
-            caughtUp.current(seenIn(sharedHas.current));
+            sharedHas.current = pulled;
+            const merged = mergeShared(documents, fromRows(pulled), createdCourses(has));
+            if (changesAnything(documents, merged)) {
+              shared.current(merged);
+              // With the documents, in one render: what came from the server isn't an edit to send back (#567).
+              keep(began, began.account, recordAfterMerge(has, toRows(merged), pulled, began.account));
+            }
+            caughtUp.current(seenIn(pulled));
           }
           setState({ status: 'synced', at: Date.now(), message: null });
         } catch (error) {

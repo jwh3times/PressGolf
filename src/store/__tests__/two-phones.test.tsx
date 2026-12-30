@@ -269,6 +269,25 @@ async function sharedCard(): Promise<Round> {
   return card;
 }
 
+/** Another golfer's account enters a score on the card. The box stays the organiser's, as the server keeps it. */
+function theyScore(card: Round, hole: number, strokes: number) {
+  const box = mockServer.rows('scores').find((r) => r.round_id === card.id && r.player_id === card.playerIds[1] && r.hole === hole);
+  if (!box) throw new Error('No box to score in');
+  mockServer.set('scores', mockServer.rows('scores').map((r) => (r === box ? { ...r, strokes } : r)));
+}
+const onServer = (card: Round, hole: number) =>
+  mockServer.rows('scores').find((r) => r.round_id === card.id && r.player_id === card.playerIds[1] && r.hole === hole)?.strokes;
+const theirs = (card: Round, hole: number) => roundOf(card.id)(store)?.scores[card.playerIds[1]][hole] ?? null;
+
+/** B open on the card, with its syncs at start done. */
+async function watching(): Promise<Round> {
+  const card = await sharedCard();
+  await start('B');
+  await wait(10_000);
+  syncedByNow();
+  return card;
+}
+
 describe('a round', () => {
   it('posted on one phone is still on the account after the other opens, and on both phones', async () => {
     const posted = newRound();
@@ -1959,23 +1978,6 @@ describe('a phone in a shared outing, left open (#564)', () => {
   /** Every sync starts by reading these, in two requests. */
   const syncsIn = (asked: string[]) => asked.filter((table) => table === 'course_removals').length / 2;
 
-  /** Another golfer's account enters a score on the card. The box stays the organiser's, as the server keeps it. */
-  function theyScore(card: Round, hole: number, strokes: number) {
-    const box = mockServer.rows('scores').find((r) => r.round_id === card.id && r.player_id === card.playerIds[1] && r.hole === hole);
-    if (!box) throw new Error('No box to score in');
-    mockServer.set('scores', mockServer.rows('scores').map((r) => (r === box ? { ...r, strokes } : r)));
-  }
-  const theirs = (card: Round, hole: number) => roundOf(card.id)(store)?.scores[card.playerIds[1]][hole] ?? null;
-
-  /** B open on the card, with its syncs at start done. */
-  async function watching(): Promise<Round> {
-    const card = await sharedCard();
-    await start('B');
-    await wait(10_000);
-    syncedByNow();
-    return card;
-  }
-
   it('asks the server for nothing once it has synced, until a minute has passed', async () => {
     await watching();
     const asked = whatIsAsked();
@@ -2108,5 +2110,155 @@ describe('a phone in a shared outing, left open (#564)', () => {
     syncedByNow();
     expect(theirs(card, 0)).toBe(6);
     await close('B');
+  });
+});
+
+describe("a score another golfer entered on a shared card (#567)", () => {
+  /** A phone of the guest's own, open on the card. */
+  async function guestOnTheCard(): Promise<Round> {
+    const card = await sharedCard();
+    mockServer.set('outing_members', [...mockServer.rows('outing_members'), { outing_id: card.outingId, user_id: 'ben', owner_id: 'ben' }]);
+    mockServer.account = 'ben';
+    await start('C');
+    await act(async () => store.addClub('Driver'));
+    await wait(20_000);
+    syncedByNow();
+    await act(async () => store.setActiveRound(card.id));
+    await wait(5000);
+    return card;
+  }
+
+  /** Waits for the phone to take this score. */
+  async function taken(card: Round, hole: number, strokes: number) {
+    for (let tries = 0; theirs(card, hole) !== strokes && tries < 200; tries += 1) await wait(500);
+    expect(theirs(card, hole)).toBe(strokes);
+  }
+
+  it("keeps another golfer's correction made just after the organiser's phone took the first score", async () => {
+    const card = await watching();
+    theyScore(card, 0, 5);
+    await taken(card, 0, 5);
+
+    theyScore(card, 0, 6);
+    await wait(70_000);
+
+    expect([onServer(card, 0), theirs(card, 0)]).toEqual([6, 6]);
+    await close('B');
+  });
+
+  it('is changed by one the organiser types over it', async () => {
+    const card = await watching();
+    theyScore(card, 0, 5);
+    await taken(card, 0, 5);
+
+    await act(async () => store.setScore(card.playerIds[1], 0, 4));
+    await wait(10_000);
+
+    expect([onServer(card, 0), theirs(card, 0)]).toEqual([4, 4]);
+    await close('B');
+  });
+
+  it("isn't claimed again after the other phone takes its junk back", async () => {
+    const card = await sharedCard();
+    const claim = { round_id: card.id, hole: 0, player_id: card.playerIds[1], kind: 'sandie', owner_id: 'ann' };
+    const claimed = () => Object.keys(roundOf(card.id)(store)?.junk ?? {});
+    await start('B');
+    await wait(10_000);
+    mockServer.set('junk', [claim]);
+    for (let tries = 0; claimed().length === 0 && tries < 200; tries += 1) await wait(500);
+    expect(claimed()).toHaveLength(1);
+
+    mockServer.set('junk', []);
+    await wait(70_000);
+
+    expect([mockServer.rows('junk'), claimed()]).toEqual([[], []]);
+    await close('B');
+  });
+
+  it.each([
+    ['a guest', guestOnTheCard],
+    ['the organiser', async () => {
+      const card = await watching();
+      await act(async () => store.setActiveRound(card.id));
+      await wait(5000);
+      return card;
+    }],
+  ])("isn't blanked when %s enters one while it's on its way", async (_who, open) => {
+    const card = await open();
+    const asked = whatIsAsked();
+    mockServer.takeOver(100);
+    await act(async () => store.setScore(card.playerIds[0], 0, 4));
+    await wait(1000);
+    theyScore(card, 5, 7);
+    // The pull has read the card's scores once it's on to the junk, and still has tables to go.
+    for (let tries = 0; !asked.includes('junk') && tries < 200; tries += 1) await wait(100);
+    expect([store.sync.status, theirs(card, 5)]).toEqual(['syncing', null]);
+    await act(async () => store.setScore(card.playerIds[0], 1, 4));
+
+    await wait(30_000);
+
+    expect([onServer(card, 5), theirs(card, 5)]).toEqual([7, 7]);
+    expect(roundOf(card.id)(store)?.scores[card.playerIds[0]].slice(0, 2)).toEqual([4, 4]);
+    await cleanup();
+  });
+
+  it("isn't blanked by a guest who has just added a course", async () => {
+    const card = await guestOnTheCard();
+    theyScore(card, 5, 7);
+
+    await act(async () => store.createCourse(makeCourse('Another Hollow')));
+    await wait(10_000);
+
+    syncedByNow();
+    expect([onServer(card, 5), theirs(card, 5)]).toEqual([7, 7]);
+    await close('C');
+  });
+
+  it("isn't claimed again by a guest who has just added a course, after the organiser takes the junk back", async () => {
+    const card = await guestOnTheCard();
+    const claimed = () => Object.keys(roundOf(card.id)(store)?.junk ?? {});
+    mockServer.set('junk', [{ round_id: card.id, hole: 0, player_id: card.playerIds[1], kind: 'sandie', owner_id: 'ann' }]);
+    for (let tries = 0; claimed().length === 0 && tries < 200; tries += 1) await wait(500);
+    await wait(5000);
+    expect(claimed()).toHaveLength(1);
+
+    mockServer.set('junk', []);
+    await act(async () => store.createCourse(makeCourse('Another Hollow')));
+    await wait(10_000);
+
+    expect([mockServer.rows('junk'), claimed()]).toEqual([[], []]);
+    await close('C');
+  });
+
+  it("isn't lost when a guest types it while the one before is going up", async () => {
+    const card = await guestOnTheCard();
+    const asked = whatIsAsked();
+    mockServer.takeOver(100);
+    await act(async () => store.setScore(card.playerIds[1], 0, 5));
+    // The server logs a request as it answers: after this one, the scores are on their way.
+    for (let tries = 0; !asked.includes('move_notices') && tries < 200; tries += 1) await act(async () => { await jest.advanceTimersByTimeAsync(20); });
+    expect([store.sync.status, onServer(card, 0)]).toEqual(['syncing', null]);
+
+    await act(async () => store.setScore(card.playerIds[1], 1, 4));
+    await wait(30_000);
+
+    expect([onServer(card, 0), onServer(card, 1), theirs(card, 0), theirs(card, 1)]).toEqual([5, 4, 5, 4]);
+    await close('C');
+  });
+
+  it("isn't put back by the guest who first typed it, once the organiser has corrected it", async () => {
+    const card = await guestOnTheCard();
+    const asked = whatIsAsked();
+    mockServer.takeOver(100);
+    await act(async () => store.setScore(card.playerIds[1], 0, 5));
+    for (let tries = 0; !asked.includes('junk') && tries < 200; tries += 1) await wait(100);
+    expect([store.sync.status, onServer(card, 0)]).toEqual(['syncing', 5]);
+
+    theyScore(card, 0, 6);
+    await act(async () => store.setScore(card.playerIds[0], 1, 4));
+    await wait(30_000);
+
+    expect([onServer(card, 0), theirs(card, 0)]).toEqual([6, 6]);
+    await close('C');
   });
 });

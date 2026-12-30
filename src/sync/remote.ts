@@ -10,6 +10,7 @@
  * What this gives you is durability — a phone in a lake stops being the end of
  * a season — and a second device.
  */
+import { withScores } from './baseline';
 import { changedRows, conflictTarget, countDeletions, deletions, GUEST_WRITES, identify, isEmpty, splitByOwner, type Deletions } from './diff';
 import type { CourseRemoval } from './course-removals';
 import type { MoveNotice } from './move-notices';
@@ -503,7 +504,6 @@ export async function reconcile(local: Snapshot, seen: SeenCells | null = null, 
   const result = await pushSnapshot(sendable(changedRows(remote, own), held), { prune, guest: sendable(guest, held) });
   // `own` still has what was held back, so the push after this doesn't send it, and nor
   // should the shared pull read it as changed. A merge replaces both.
-  const heldCells = new Map(held.scores.map((row) => [identify('scores', { ...row }), row]));
   return {
     status: 'pushed',
     upserted: result.upserted,
@@ -511,9 +511,6 @@ export async function reconcile(local: Snapshot, seen: SeenCells | null = null, 
     own,
     phone: forPhone(own, local, localOwn, shared),
     account,
-    shared: {
-      ...shared,
-      scores: shared.scores.map((cell) => ({ ...cell, ...heldCells.get(identify('scores', { ...cell })) })),
-    },
+    shared: withScores(shared, held.scores),
   };
 }
