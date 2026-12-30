@@ -92,6 +92,10 @@ _Avoid_: host, owner (owner is any row's account)
 An account that joined someone else's outing with its code; may score on its cards but owns none of the organiser's rows.
 _Avoid_: member (a membership is the row; the organiser has one too), player (a player is a name on a roster)
 
+**Catch-up**:
+A phone and its account comparing what each changed since they last agreed, so both end up with the same season. It happens when Press starts, at sign-in, and on coming back to the app after a while. Not the same as a backup, which only sends this phone's changes.
+_Avoid_: refresh, first contact, full sync
+
 **Detached**:
 Of an outing on a guest's phone: its organiser deleted their account, so it's gone from the server, and this copy stays readable and no longer syncs.
 _Avoid_: orphaned, archived

@@ -256,6 +256,71 @@ describe('settling, before an account is deleted', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
   });
 
+  describe('runs one first contact at a time when, during it, sync from before it went off (#561)', () => {
+    const edited = { ...options(), documents: { ...documents, clubs: rebagged } };
+
+    /** Makes the next first contact wait for the test to end it. */
+    function holdContact() {
+      let finish!: () => void;
+      let refuse!: () => void;
+      const outcome = new Promise<Awaited<ReturnType<typeof reconcile>>>((resolve, reject) => {
+        finish = () => resolve({ status: 'nothing-to-do', ...ACCOUNT, shared: emptySnapshot() });
+        refuse = () => reject(new Error('offline'));
+      });
+      mockReconcile.mockImplementationOnce(() => outcome);
+      return { finish, refuse };
+    }
+
+    const open = () => renderHook((props: SyncOptions) => useSync(props), { initialProps: { ...edited, documents } });
+
+    /** Turns sync off and on, ends what was under way before during the new first contact, and looks for a second one. */
+    async function offAndOn(view: Awaited<ReturnType<typeof open>>, endOld: () => void) {
+      await view.rerender({ ...edited, enabled: false });
+      const { finish } = holdContact();
+      await view.rerender(edited);
+      const contacts = mockReconcile.mock.calls.length;
+      await act(async () => endOld());
+      await advancePush();
+      await advancePush();
+      expect(mockReconcile).toHaveBeenCalledTimes(contacts);
+
+      await act(async () => finish());
+      await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    }
+
+    it('finishes a push', async () => {
+      const view = await open();
+      await waitFor(() => expect(view.result.current.status).toBe('synced'));
+      let finishPush!: () => void;
+      mockPush.mockImplementationOnce((local) => new Promise((resolve) => (finishPush = () => resolve(local))));
+      await view.rerender(edited);
+      await advancePush();
+      expect(mockPush).toHaveBeenCalledTimes(1);
+
+      await offAndOn(view, finishPush);
+    });
+
+    it('finishes a second try at first contact', async () => {
+      mockReconcile.mockRejectedValueOnce(new Error('offline'));
+      const view = await open();
+      await waitFor(() => expect(view.result.current.status).toBe('error'));
+      const again = holdContact();
+      await view.rerender(edited);
+      await advancePush();
+      expect(mockReconcile).toHaveBeenCalledTimes(2);
+
+      await offAndOn(view, again.finish);
+    });
+
+    it('fails its first contact', async () => {
+      const old = holdContact();
+      const view = await open();
+      await waitFor(() => expect(mockReconcile).toHaveBeenCalledTimes(1));
+
+      await offAndOn(view, old.refuse);
+    });
+  });
+
   it('starts again from first contact when sync comes back on, so edits made meanwhile go up', async () => {
     const input = options();
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
@@ -458,6 +523,24 @@ it('reports a refused first contact and leaves the phone as it was', async () =>
   expect(input.onSharedData).not.toHaveBeenCalled();
 });
 
+it('tries first contact again, and never a push, for an edit made while it was failing (#561)', async () => {
+  let refuse!: (error: Error) => void;
+  mockReconcile.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+  const input = options();
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
+  await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
+  await advancePush();
+  expect(mockReconcile).toHaveBeenCalledTimes(1);
+  await act(async () => refuse(new Error('offline')));
+  await waitFor(() => expect(view.result.current.status).toBe('error'));
+
+  await advancePush();
+  await waitFor(() => expect(view.result.current.status).toBe('synced'));
+  expect(mockReconcile).toHaveBeenCalledTimes(2);
+  expect(mockReconcile.mock.calls[1][0]).toEqual(toRows({ ...documents, clubs: rebagged }));
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
 it('reports a later push failure and retries on the next edit', async () => {
   const input = options();
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
@@ -485,6 +568,14 @@ describe('an account deleted on another phone (#486)', () => {
     expect(view.result.current.message).toBeNull();
     expect(input.onSynced).not.toHaveBeenCalled();
     expect(input.onSharedData).not.toHaveBeenCalled();
+
+    // An edit doesn't try again, as it does after any other failed first contact (#561).
+    await view.rerender({ ...input, documents: { ...documents, clubs: rebagged } });
+    await advancePush();
+    await advancePush();
+    expect(mockReconcile).toHaveBeenCalledTimes(1);
+    expect(mockPullRemovals).toHaveBeenCalledTimes(1);
+    expect(view.result.current.status).toBe('account-deleted');
   });
 
   it('says so when a later push is refused, and sends nothing more that session', async () => {
