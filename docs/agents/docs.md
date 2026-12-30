@@ -47,7 +47,8 @@
   web UI and native smoke suites, repository protections, manual validation status. **When:**
   `.github/workflows/`, `.oxlintrc.json`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
-  `site/wrangler.jsonc`, `site/package.json`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
+  `site/cloudflare.config.ts`, `site/vite.config.ts`, `site/package.json`, or a repository ruleset
+  (`Protect main`, `Protect Release Tags`) changes;
   a change starts or stops needing a local check (§ Local checks, the list people follow;
   `/open-pr` runs its own copy, `docs/agents/open-pr.md` § Fast checks, so a change to which
   paths call for the integration tests goes in both).
@@ -143,4 +144,4 @@ volatile service prices or quotas outside a dated research note.
 - Repository layout: `src/*/`, `scripts/*`, `.maestro/*` against `docs/architecture.md`
   § Repository layout
 - Jest suites (dated in `README.md`): `npx jest --listTests`
-- Site pages: `site/public/**/index.html`; the Worker `name` in `site/wrangler.jsonc`
+- Site pages: `site/public/**/index.html`; the Worker `name` in `site/cloudflare.config.ts`

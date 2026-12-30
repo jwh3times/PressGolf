@@ -183,9 +183,12 @@ rules and the workflow's shape. How a release is cut, and the App's secrets:
 
 `site/` is a Cloudflare Worker that serves [pressgolf.cc](https://pressgolf.cc):
 four static pages in `site/public/`, and the two pages the account emails link
-to, which the Worker renders. Wrangler bundles the TypeScript Worker on deploy. The
-site has its own `package.json`, and its `package-lock.json` pins Wrangler's version.
-Workers Builds installs them; the root `npm ci` doesn't.
+to, which the Worker renders. Cloudflare's `cf` CLI deploys it, and Vite bundles the
+TypeScript Worker and copies `site/public/` as it is. The Worker is configured in
+`site/cloudflare.config.ts`, and Vite in `site/vite.config.ts`. The site has its own
+`package.json`, and its `package-lock.json` pins the versions of both tools. Workers
+Builds installs them; the root `npm ci` doesn't, so the root `npm run typecheck`
+leaves out those two files. It still covers the Worker's own source.
 
 | URL | Page |
 |---|---|
@@ -201,8 +204,8 @@ The app links to the first two from Settings' About section and the sign-in scre
 is replaced.
 
 Cloudflare's Workers Builds deploys it on a push to `main`, not this repo's CI.
-The Worker is `pressgolf-site` (the `name` in `site/wrangler.jsonc` must match
-it), its root directory is `site`, and its build watch path is `site/*`. Pushes to
+The Worker is `pressgolf-site` (the `name` in `site/cloudflare.config.ts` must
+match it), its root directory is `site`, and its build watch path is `site/*`. Pushes to
 other branches build a Preview even when no files in that path changed.
 `pressgolf.cc` and `www.pressgolf.cc` are the Worker's custom domains.
 
@@ -212,23 +215,22 @@ Worker's **Settings → Build**, and leaves the build command empty:
 
 | Dashboard setting | Value | Runs |
 |---|---|---|
-| Deploy command | `npm run deploy` | `wrangler deploy`, on `main` |
-| Preview command | `npm run preview` | `wrangler preview`, on every other branch; it needs the (empty) `previews` block in the config |
+| Deploy command | `npm run deploy` | `cf deploy`, on `main` |
+| Preview command | `npm run preview` | `cf previews deploy`, on every other branch |
 
-Until the maintainer has made that change (#532), the dashboard still holds
-`npx wrangler deploy` and `npx wrangler preview`, which run the same pinned
-Wrangler. Afterwards, a branch cut before the scripts existed fails its Preview
-build until it is updated from `main`; that check isn't required for merging.
+A branch cut before the scripts existed (#558) fails its Preview build until it is
+updated from `main`; that check isn't required for merging.
 
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from
-`site/public/`. To try it locally, run `npm ci` and then `npm run dev` in `site/`;
-Wrangler needs Node.js 22.19 or later, newer than the app's own minimum.
-`npm run check` there bundles the Worker as a deploy would and sends nothing.
+`site/public/`. To try it locally, run `npm ci` and then `npm run dev` in `site/`,
+which serves it on `http://localhost:5773`. `cf` needs Node.js 22.19 or later, newer
+than the app's own minimum. `npm run check` there bundles the Worker as a deploy
+would and sends nothing.
 
 The reset and confirmation pages call the Supabase Auth API with two Worker
 secrets, `SUPABASE_URL` and `SUPABASE_ANON_KEY`, set in the Cloudflare dashboard
-and never in the repository or `site/wrangler.jsonc`. A Workers Builds deploy
+and never in the repository or `site/cloudflare.config.ts`. A Workers Builds deploy
 keeps them. Without them, as in a Preview or a local `npm run dev`, both pages
 say to try again later. How the pages use a link's token is in
 [architecture.md](architecture.md#password-reset-and-email-confirmation).
