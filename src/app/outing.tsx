@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ModalHeader, Screen } from '../components/Screen';
 import {
@@ -42,7 +42,38 @@ export default function OutingScreen() {
   const store = useStore();
   const router = useRouter();
   const largeText = useLargeText();
-  const { outing, outingCourse, outingGroup, outingSettlement, outingRounds } = store;
+  const { outing, outingCourse, outingGroup, outingSettlement, outingRounds, syncNow, setActiveOuting } = store;
+
+  // An outing just joined with a code (#568). Joining is only on the server, so it's fetched
+  // here, and opened once it's on the phone. From then on this is the screen of any outing.
+  const { joined } = useLocalSearchParams<{ joined?: string }>();
+  const arrived = store.outings.some((o) => o.id === joined);
+  useEffect(() => {
+    if (joined) syncNow();
+  }, [joined, syncNow]);
+  useEffect(() => {
+    if (!joined || !arrived) return;
+    setActiveOuting(joined);
+    router.setParams({ joined: undefined });
+  }, [joined, arrived, setActiveOuting, router]);
+
+  if (joined && !arrived && store.sync.status !== 'off') {
+    const failed = store.sync.status === 'error';
+    return (
+      <Screen floatingTabBar={false}>
+        <ModalHeader title="Outing" onClose={() => router.back()} closeLabel="Back" />
+        <EmptyState
+          title={failed ? 'Couldn’t get the outing' : 'Getting the outing…'}
+          body={
+            failed
+              ? 'You’ve joined it, but it hasn’t reached this phone. Check your signal and try again.'
+              : 'You’ve joined it. If it isn’t here in a minute, ask the organiser whether it’s still on.'
+          }
+          action={failed ? <PrimaryButton label="Try again" onPress={syncNow} style={{ alignSelf: 'stretch' }} /> : null}
+        />
+      </Screen>
+    );
+  }
 
   if (!outing || !outingCourse || !outingGroup || !outingSettlement) {
     return (
@@ -151,7 +182,11 @@ export default function OutingScreen() {
                 }
                 setSharing(true);
                 void hostOuting(outing.id)
-                  .then((result) => setJoinCode(result.joinCode))
+                  .then((result) => {
+                    setJoinCode(result.joinCode);
+                    // This phone looks for the others' scores once a sync has seen the outing shared (#568).
+                    syncNow();
+                  })
                   .catch((error: unknown) =>
                     Alert.alert(
                       'Could not share this outing',

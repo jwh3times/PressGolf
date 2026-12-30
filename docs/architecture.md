@@ -780,6 +780,10 @@ When the two Supabase public variables are present and a user is signed in,
    (`WATCH_EVERY_MS`), a failed one included, unless Press is in the background. If the
    first contact at start fails, there's no shared pull to go by, so the timer waits for an
    edit or coming back to Press to get one through.
+8. Joining an outing and sharing one change only the server, so each asks for a sync itself
+   (`syncNow`, #568). After a join, the Outing screen says it's getting the outing until a
+   merge brings it, then makes it the open one; if the sync fails it says so and offers
+   another try. After sharing, that sync is what starts step 7's timer.
 
 What a sync brings can change a screen that's open. A number box (a club's carry, a handicap
 index, a tee's slope and rating) takes the new value unless it has focus (`useNumberBox` in

@@ -58,7 +58,7 @@ async function open() {
 beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
-  mockUseDataSync.mockReturnValue({ status: 'off', at: null, message: null, settle: jest.fn(() => Promise.resolve()) });
+  mockUseDataSync.mockReturnValue({ status: 'off', at: null, message: null, settle: jest.fn(() => Promise.resolve()), syncNow: jest.fn() });
   mockUseAuth.mockReturnValue({
     status: 'signed-out',
     email: null,

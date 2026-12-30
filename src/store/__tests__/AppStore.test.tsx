@@ -154,7 +154,7 @@ beforeEach(() => {
     demoExitReason: null,
   });
   mockSettle.mockResolvedValue();
-  mockUseDataSync.mockReturnValue({ status: 'off', at: null, message: null, settle: mockSettle });
+  mockUseDataSync.mockReturnValue({ status: 'off', at: null, message: null, settle: mockSettle, syncNow: jest.fn() });
   mockDeleteAccount.mockResolvedValue();
   mockSaveDataset.mockResolvedValue();
   mockSaveSettings.mockResolvedValue();

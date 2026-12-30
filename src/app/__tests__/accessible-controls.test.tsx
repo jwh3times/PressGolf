@@ -179,6 +179,7 @@ const mockIsSupabaseConfigured =
   isSupabaseConfigured as jest.MockedFunction<typeof isSupabaseConfigured>;
 
 const actions = {
+  syncNow: jest.fn(),
   // Every course here is this phone's own (#381): edited directly, with no draft.
   ownsCourse: jest.fn(() => true),
   courseDraft: jest.fn(() => null),

@@ -110,6 +110,8 @@ export interface OutingGroupDraft {
 export interface AppStore extends AppState {
   /** Where this phone's data stands with the server. Never blocks an edit. */
   sync: SyncState;
+  /** Asks the server now, after joining or sharing an outing: neither changes anything here to bring a sync (#568). */
+  syncNow(): void;
   // Derived — the active group, and its open round (one foursome)
   group: Group | null;
   /** The active group's open live round, if it has one. A card being typed in is not it. */
@@ -796,6 +798,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return {
       ...state,
       sync,
+      syncNow: sync.syncNow,
       group,
       activeRoundId: openRoundOf(state, group?.id)?.id ?? null,
       roundGroup,
@@ -826,7 +829,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           const mine = groups.find((r) => r.playerIds.includes(youId)) ?? groups[0];
           return mine ? focusRound(next, mine.id) : next;
         }),
-      setActiveOuting: (id) => commit((prev) => ({ ...prev, activeOutingId: id })),
+      setActiveOuting: (id) => commit((prev) => (prev.activeOutingId === id ? prev : { ...prev, activeOutingId: id })),
       updateOuting: (patch) =>
         commit((prev) => {
           const current = prev.outings.find((o) => o.id === prev.activeOutingId);

@@ -19,6 +19,11 @@ export interface DataSync extends SyncState {
    * during it; the caller turns sync off first.
    */
   settle(): Promise<void>;
+  /**
+   * Syncs without waiting for a change, for what only the server knows: an outing just joined
+   * or shared (#568). One already running may have looked too early, so another follows it.
+   */
+  syncNow(): void;
 }
 
 const OFF: SyncState = { status: 'off', at: null, message: null };
@@ -385,7 +390,13 @@ export function useDataSync(options: {
     return running.current;
   }, []);
 
+  const syncNow = useCallback(() => {
+    if (!enabled) return;
+    if (timer.current) clearTimeout(timer.current);
+    pushNow.current();
+  }, [enabled]);
+
   // `off` is derived rather than stored, so it can never be left behind by a
   // sign-out that raced with a push.
-  return useMemo(() => ({ ...(enabled ? state : OFF), settle }), [enabled, state, settle]);
+  return useMemo(() => ({ ...(enabled ? state : OFF), settle, syncNow }), [enabled, state, settle, syncNow]);
 }
