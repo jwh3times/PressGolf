@@ -41,6 +41,11 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   organiser's phone could put back a score seconds after someone corrected it, or a junk claim
   after it was taken off. The phone of a golfer who had just added a course could blank a new
   score for everyone (#567).
+- Joining an outing with a code now brings it to the phone and opens it straight away. The screen
+  used to say **No outing on** until something else made the phone sync, and even then the outing
+  didn't open by itself. If it can't be fetched, the screen says so and offers **Try again**. After
+  sharing an outing, the organiser's phone starts looking for the others' scores at once, not after
+  its next change (#568).
 - On Score, **Mark the green for suggestions** is easier to tap. The club suggestion button
   now meets Android's 48 dp minimum height (#541).
 

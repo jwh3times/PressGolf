@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import JoinScreen from '../../app/join';
 import OutingScreen from '../../app/outing';
@@ -2381,11 +2381,50 @@ describe('joining and sharing an outing (#568)', () => {
     await joinHere();
     await wait(5000);
     expect(screen.getByText('Getting the outing…')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 
     release();
     await wait(10_000);
 
     expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    await close('C');
+  });
+
+  it('tells a screen reader how it went, each time it changes', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    await start('C');
+    await wait(10_000);
+    // Jest's setup already mocks it, so it holds what earlier tests said.
+    const announce = jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+    mockServer.goOffline();
+    await joinHere();
+    await wait(5000);
+    mockServer.goOnline();
+    await press('Try again');
+    await wait(5000);
+
+    const said = announce.mock.calls.map(([text]) => text);
+    expect(said).toEqual(['Getting the outing…', 'Couldn’t get the outing', 'Getting the outing…', 'Society Saturday is open']);
+    await close('C');
+  });
+
+  it('opens it once it has arrived, though the route is slow to drop the parameter', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    let asked = 0;
+    // Dropped at once after ten, so opening it over and over fails here rather than never ending.
+    const setParams = jest.spyOn(mockRouter, 'setParams').mockImplementation(() => {
+      asked += 1;
+      if (asked > 10) mockGo('/outing');
+      else setTimeout(() => mockGo('/outing'), 60_000);
+    });
+    await join();
+    await wait(5000);
+    setParams.mockRestore();
+
+    expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    expect(asked).toBeLessThan(10);
     await close('C');
   });
 

@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ModalHeader, Screen } from '../components/Screen';
 import {
   Avatar,
@@ -47,30 +47,40 @@ export default function OutingScreen() {
   // An outing just joined with a code (#568). Joining is only on the server, so it's fetched
   // here, and opened once it's on the phone. From then on this is the screen of any outing.
   const { joined } = useLocalSearchParams<{ joined?: string }>();
-  const arrived = store.outings.some((o) => o.id === joined);
+  const arrivedName = store.outings.find((o) => o.id === joined)?.name;
+  const arrived = arrivedName !== undefined;
+  const failed = store.sync.status === 'error';
+  const waiting =
+    !joined || arrived || store.sync.status === 'off' ? null : failed ? 'Couldn’t get the outing' : 'Getting the outing…';
   useEffect(() => {
     if (joined) syncNow();
   }, [joined, syncNow]);
   useEffect(() => {
     if (!joined || !arrived) return;
     setActiveOuting(joined);
+    AccessibilityInfo.announceForAccessibility(`${arrivedName} is open`);
     router.setParams({ joined: undefined });
-  }, [joined, arrived, setActiveOuting, router]);
+  }, [joined, arrived, arrivedName, setActiveOuting, router]);
+  // Said as well as shown: iOS has no live regions, so VoiceOver hears it only this way.
+  useEffect(() => {
+    if (waiting) AccessibilityInfo.announceForAccessibility(waiting);
+  }, [waiting]);
 
-  if (joined && !arrived && store.sync.status !== 'off') {
-    const failed = store.sync.status === 'error';
+  if (waiting) {
     return (
       <Screen floatingTabBar={false}>
         <ModalHeader title="Outing" onClose={() => router.back()} closeLabel="Back" />
-        <EmptyState
-          title={failed ? 'Couldn’t get the outing' : 'Getting the outing…'}
-          body={
-            failed
-              ? 'You’ve joined it, but it hasn’t reached this phone. Check your signal and try again.'
-              : 'You’ve joined it. If it isn’t here in a minute, ask the organiser whether it’s still on.'
-          }
-          action={failed ? <PrimaryButton label="Try again" onPress={syncNow} style={{ alignSelf: 'stretch' }} /> : null}
-        />
+        <View accessibilityLiveRegion="polite">
+          <EmptyState
+            title={waiting}
+            body={
+              failed
+                ? 'You’ve joined it, but it hasn’t reached this phone. Check your signal and try again.'
+                : 'You’ve joined it. If it isn’t here in a minute, ask the organiser whether it’s still on.'
+            }
+            action={failed ? <PrimaryButton label="Try again" onPress={syncNow} style={{ alignSelf: 'stretch' }} /> : null}
+          />
+        </View>
       </Screen>
     );
   }

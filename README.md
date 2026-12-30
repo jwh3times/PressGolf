@@ -158,11 +158,14 @@ As of October 2026:
 ## Known limits
 
 - The active app uses locally persisted snapshots for backup and shared outing
-  sync. It pushes after local changes and then pulls shared data. There is no live
+  sync. It pushes after local changes and then pulls shared data, and does the same at
+  once after joining or sharing an outing
+  ([#568](https://github.com/jwh3times/PressGolf/issues/568)). There is no live
   feed: a phone isn't sent another golfer's score as it's entered. While Press is on
   screen and a shared outing isn't finished, it checks for new scores once a minute, so
   a phone that's only watching can be about a minute behind. Opened with no signal, it
-  starts checking only after a change or coming back to Press gets a sync through
+  starts checking only once a sync gets through, after a change, joining or sharing an
+  outing, or coming back to Press
   ([#564](https://github.com/jwh3times/PressGolf/issues/564)). The mutation
   queue and realtime transport exist in `src/sync/`, but are not connected to
   `AppStore` yet.
