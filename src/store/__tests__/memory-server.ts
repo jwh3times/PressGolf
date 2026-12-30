@@ -35,6 +35,7 @@ export class MemoryServer {
   private tables = new Map<string, Row[]>();
   private refused: ((table: string, writing: boolean) => boolean) | null = null;
   private answering: Promise<void> = Promise.resolve();
+  private takes = 0;
   /** Who is signed in. */
   account = 'ann';
 
@@ -59,6 +60,7 @@ export class MemoryServer {
     this.tables.clear();
     this.refused = null;
     this.answering = Promise.resolve();
+    this.takes = 0;
     this.account = 'ann';
   }
 
@@ -69,6 +71,11 @@ export class MemoryServer {
 
   goOnline(): void {
     this.refused = null;
+  }
+
+  /** Takes this long over each answer, as a phone network does. None by default. */
+  takeOver(ms: number): void {
+    this.takes = ms;
   }
 
   /** Answers nothing until the function it returns is called, as a slow connection does. */
@@ -149,7 +156,8 @@ export class MemoryServer {
           // Copies, as a response is.
           return { data: matched().slice(range[0], range[1] + 1).map((row) => Object.fromEntries(Object.entries(row).map(([column, value]) => [column, asJsonb(value)]))), error: null };
         };
-        return this.answering.then(answer).then(resolve);
+        const arrives = this.takes > 0 ? new Promise<void>((done) => setTimeout(done, this.takes)) : this.answering;
+        return arrives.then(answer).then(resolve);
       },
     };
     return query;

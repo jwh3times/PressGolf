@@ -46,7 +46,7 @@ export default function NewRoundScreen() {
   const [courseId, setCourseId] = useState<string | null>(
     group?.defaultCourseId ?? store.myCourses[0]?.id ?? null,
   );
-  const [selected, setSelected] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
+  const [ticked, setTicked] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
   // As this phone last left the switch (#410). Starting without touching it leaves that as it is.
   const [tournament, setTournament] = useState(store.tournamentNext);
   const [changedTournament, setChangedTournament] = useState(false);
@@ -72,16 +72,18 @@ export default function NewRoundScreen() {
       : course
         ? lastUsedTee(store.rounds, group.id, course)
         : null;
+  // In the group's roster order, which is the tee order, not the order of tapping. Someone
+  // ticked can have left the group since, on the account's other phone (#562).
+  const playing = group.players.filter((p) => ticked.includes(p.id));
   // One player is enough: a solo round, with no games (#349).
-  const canStart = course != null && selected.length >= 1;
+  const canStart = course != null && playing.length >= 1;
 
   const toggle = (id: PlayerId) =>
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setTicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const start = () => {
     if (!course) return;
-    // Keep tee order as the group's roster order, not the order of tapping.
-    const ordered = group.players.filter((p) => selected.includes(p.id)).map((p) => p.id);
+    const ordered = playing.map((p) => p.id);
     const round = cardMode
       ? makeRound(group, course, ordered, { entry: 'card', playedOn: playedOn.getTime(), teeId })
       : makeRound(group, course, ordered, { teeId });
@@ -199,7 +201,7 @@ export default function NewRoundScreen() {
       <View style={{ gap: 10 }}>
         <Eyebrow>Who’s playing</Eyebrow>
         {group.players.map((p) => {
-          const on = selected.includes(p.id);
+          const on = ticked.includes(p.id);
           return (
             <Pressable
               key={p.id}
@@ -214,7 +216,7 @@ export default function NewRoundScreen() {
               </Text>
               {on ? (
                 <Mono size={10} style={{ color: ink.quiet }}>
-                  TEE {group.players.filter((q) => selected.includes(q.id)).indexOf(p) + 1}
+                  TEE {playing.indexOf(p) + 1}
                 </Mono>
               ) : null}
               <View style={[styles.check, on ? styles.checkOn : null]}>
@@ -242,11 +244,11 @@ export default function NewRoundScreen() {
 
       <PrimaryButton
         label={
-          selected.length === 0
+          playing.length === 0
             ? 'Pick a player'
             : !course
               ? 'Pick a course'
-              : `${cardMode ? 'Enter the card' : 'Start'} · ${selected.length} player${selected.length === 1 ? '' : 's'} at ${course.name}`
+              : `${cardMode ? 'Enter the card' : 'Start'} · ${playing.length} player${playing.length === 1 ? '' : 's'} at ${course.name}`
         }
         disabled={!canStart}
         onPress={start}

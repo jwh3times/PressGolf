@@ -4,7 +4,8 @@ import { KEYS } from '../diff';
 import type { LastSynced } from '../last-synced';
 import { emptySnapshot, TABLES, toRows, type Documents, type Snapshot } from '../rows';
 import { getSupabase, requireUserId } from '../supabase';
-import { adoptedSeason, useDataSync } from '../useDataSync';
+import { adoptedSeason } from '../sync-outcome';
+import { useDataSync } from '../useDataSync';
 import { demoDocuments } from './fixtures';
 
 /**

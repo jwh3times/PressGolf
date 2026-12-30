@@ -718,9 +718,11 @@ When the two Supabase public variables are present and a user is signed in,
    phone holds and applies them, then reads the account's move notices and applies
    them ([below](#deleting-an-account)). If either read fails, sync reports an error
    like any other, and the phone carries on.
-1. On first contact, it pulls the signed-in account's 26 snapshot tables (its
-   own rows only), the outings shared with it, and every course the phone or those
-   rows hold or point at (`coursesUsed`), from the [course library](#the-course-library).
+1. On first contact, the code's name for a [catch-up](../CONTEXT.md), it pulls the
+   signed-in account's 26 snapshot tables (its own rows only), the outings shared with
+   it, and every course the phone or those rows hold or point at (`coursesUsed`), from the
+   [course library](#the-course-library). It's made when Press starts and at sign-in, and
+   again later in a session after a deletion, when step 0 changed something, or by step 6.
 2. A fresh phone, with no data and no [last-synced record](#the-last-synced-record),
    adopts the account's; a record of nothing, as an erased phone's last push leaves,
    counts as none. What it adopts (`adoptedSeason`) holds every course the account
@@ -753,10 +755,26 @@ When the two Supabase public variables are present and a user is signed in,
    to it ([below](#searching-the-library)). A hole note is its author's, not the
    course's, so it's pruned whether or not the phone holds its course.
 5. After a successful push, shared outings and the phone's library courses are
-   pulled and merged into local data, and `seenCells` is saved. First contact's own pull doesn't count, since
-   nothing merges it. A timer that fires while another sync is in flight tries again
-   rather than being dropped. When a sync fails, the next local change tries again; if first
-   contact failed, as with no signal, that's first contact again and never a push (#561).
+   pulled and merged into local data, and `seenCells` is saved. If the phone's data has
+   changed since the push began, as with a score entered meanwhile, that merge is left to
+   the next push, once the change is up. First contact's own pull isn't merged either:
+   another push follows it and does that, and the hook asks for that push itself, because a
+   phone that only watches has no edit to bring one (#562). A timer that fires while another
+   sync is in flight tries again rather than being dropped. When a sync fails, the next
+   local change or coming back to Press tries again; if first contact failed, as with no
+   signal, that's first contact again and never a push (#561).
+6. Coming back to Press from the background (`AppState`) makes first contact again if the
+   last one went through 15 minutes ago or more (`CATCH_UP_AFTER_MS`), and tries a failed
+   sync again at once, however recent (#562). A sync still running is waited for first. The
+   time is held in memory only, and a push doesn't reset it, since a push doesn't read what
+   the account's other phones changed. A catch-up that's due stays due until one goes
+   through, so if it fails, the next edit makes it too. An interruption that never puts
+   Press in the background, such as pulling down the notifications, isn't a return.
+
+What a sync brings can change a screen that's open. A number box (a club's carry, a handicap
+index, a tee's slope and rating) takes the new value unless it has focus (`useNumberBox` in
+`src/hooks/useNumberBox.ts`), and New round and New outing count only the ticked players who
+are still in the group.
 
 <a id="the-last-synced-record"></a>**The last-synced record** (#531,
 [ADR 0002](adr/0002-a-phone-remembers-what-it-last-synced.md)). One account can be on two
@@ -977,9 +995,10 @@ their own membership directly when sharing; a guest joins only through
 `join_outing`, with the code.
 
 This path provides local-first scoring, account backup, and shared snapshots.
-It is not currently an instant, conflict-free multi-device feed. A device that
-makes no local change does not continuously pull another phone's edits: it catches up
-with the account's other phones at its next start or sign-in (#528).
+It is not currently an instant, conflict-free multi-device feed. A phone catches up with
+the account's other phones when Press starts, at sign-in and on coming back to it (step 6
+above), not by itself while it stays open on screen. Shared outings are pulled only as part
+of a sync; nothing tells a phone that another account has scored.
 
 ## Password reset and email confirmation
 
@@ -1238,7 +1257,9 @@ This erase leaves the server alone; Settings', with sync on, reaches it. The nex
 prunes the account's groups, rounds, outings, bag, marks and hole notes, and leaves its
 courses in the [library](#searching-the-library) (#514). If first contact is still
 running, the push after it does that, and what first contact found doesn't reach the
-phone (#531). If first contact has failed, nothing is pushed: the erase makes it again, and
+phone (#531). If that push fails, the next edit or coming back to Press finishes the erase,
+even with a catch-up due (#562). If first contact has failed and none has gone through this
+session, nothing is pushed: the erase, or coming back to Press, makes it again, and
 once it goes through it adopts the account's data back (#561). So it does when the app closes
 before that push. The account's other phones don't empty: the next to make first contact
 sends its own copy back up ([the last-synced record](#the-last-synced-record)).
@@ -1415,7 +1436,8 @@ src/
   demo/             deterministic sample data
   domain/           types, constructors, formats, and settlement engine
   hooks/            hooks screens share: large text, live location, one-off
-                    positions, the abandon-round prompt, and the document scanner
+                    positions, the abandon-round prompt, the document scanner,
+                    and number boxes
   osm/              OpenStreetMap course search, and the import of greens, the
                     course map, and par and stroke index
   store/            application state and AsyncStorage persistence

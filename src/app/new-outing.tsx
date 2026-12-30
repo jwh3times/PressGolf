@@ -38,7 +38,7 @@ export default function NewOutingScreen() {
     group?.defaultCourseId ?? store.myCourses[0]?.id ?? null,
   );
   const [teeFormat, setTeeFormat] = useState<TeeFormat>('sequential');
-  const [field, setField] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
+  const [ticked, setTicked] = useState<PlayerId[]>(group?.players.map((p) => p.id) ?? []);
 
   if (!group) {
     return (
@@ -54,22 +54,23 @@ export default function NewOutingScreen() {
   }
 
   const course = store.courses.find((c) => c.id === courseId) ?? null;
+  // In roster order, so tee order is predictable. Someone ticked can have left the group
+  // since, on the account's other phone (#562).
+  const field = group.players.filter((p) => ticked.includes(p.id)).map((p) => p.id);
   const groupCount = Math.max(1, splitIntoGroups(field).length);
   const canStart = course != null && field.length >= 2;
 
   const toggle = (id: PlayerId) =>
-    setField((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setTicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const start = () => {
     if (!course) return;
-    // Keep roster order so tee order is predictable.
-    const ordered = group.players.filter((p) => field.includes(p.id)).map((p) => p.id);
     const outing = makeOuting(group, course, {
       name: name.trim() || `${course.name} outing`,
-      field: ordered,
+      field,
       teeFormat,
     });
-    const chunks = splitIntoGroups(ordered);
+    const chunks = splitIntoGroups(field);
     const rounds = chunks.map((ids, i) =>
       makeRound(group, course, ids, {
         outingId: outing.id,
@@ -81,8 +82,8 @@ export default function NewOutingScreen() {
     );
     outing.roundIds = rounds.map((r) => r.id);
     // Everyone is opted into the pots by default; the organiser trims from there.
-    outing.fieldGames.fieldSkins.entrants = [...ordered];
-    outing.fieldGames.scats.entrants = [...ordered];
+    outing.fieldGames.fieldSkins.entrants = [...field];
+    outing.fieldGames.scats.entrants = [...field];
 
     store.startOuting(outing, rounds);
     router.replace('/outing');
@@ -170,10 +171,10 @@ export default function NewOutingScreen() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <GhostButton
             label="Everyone"
-            onPress={() => setField(group.players.map((p) => p.id))}
+            onPress={() => setTicked(group.players.map((p) => p.id))}
             style={{ flex: 1 }}
           />
-          <GhostButton label="Nobody" onPress={() => setField([])} style={{ flex: 1 }} />
+          <GhostButton label="Nobody" onPress={() => setTicked([])} style={{ flex: 1 }} />
         </View>
         {group.players.map((p) => {
           const on = field.includes(p.id);

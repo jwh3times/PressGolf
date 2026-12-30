@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
 import { buildDemoDataset } from '../../demo/seed';
 import { makeTestCourse } from '../../domain/__tests__/helpers';
 import { changesAnything, mergeShared } from '../merge-shared';
@@ -501,6 +502,64 @@ describe('the record it hands the store (#531)', () => {
   });
 });
 
+describe('coming back to Press after 15 minutes (#562)', () => {
+  let tell: (state: AppStateStatus) => void;
+  const remove = jest.fn();
+
+  beforeEach(() => {
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+      tell = listener as (state: AppStateStatus) => void;
+      return { remove } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+  });
+
+  async function comeBack() {
+    await act(async () => tell('background'));
+    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await act(async () => tell('active'));
+  }
+
+  it("brings a watching phone another account's scores, though it has nothing of its own to send", async () => {
+    const input = options();
+    const view = await renderHook(() => useSync(input));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await advancePush();
+    expect(input.onSharedData).not.toHaveBeenCalled();
+
+    const theirs = { ...emptySnapshot(), scores: [{ round_id: 'r', player_id: 'p', hole: 0, strokes: 5, picked_up: false }] } as never as Snapshot;
+    const watched = { ...documents, rounds: [] };
+    mockPullShared.mockResolvedValue(theirs);
+    mockMergeShared.mockReturnValue(watched);
+    mockChangesAnything.mockReturnValue(true);
+    await comeBack();
+    await advancePush();
+
+    await waitFor(() => expect(input.onSharedData).toHaveBeenCalledWith(watched));
+    expect(input.onSeen).toHaveBeenLastCalledWith({ scores: { r: { p: { 0: 5 } } }, junk: {} });
+    expect(view.result.current.status).toBe('synced');
+  });
+
+  it('asks the server for nothing once signed out, though the last sync failed', async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await advancePush();
+    await comeBack();
+    await advancePush();
+    mockPush.mockRejectedValueOnce(new Error('offline'));
+    const edited = { ...input, documents: { ...documents, clubs: rebagged } };
+    await view.rerender(edited);
+    await advancePush();
+    await waitFor(() => expect(view.result.current.status).toBe('error'));
+
+    await view.rerender({ ...edited, enabled: false });
+    expect(remove).toHaveBeenCalledTimes(1);
+    mockPullRemovals.mockClear();
+    await advancePush();
+    expect(mockPullRemovals).not.toHaveBeenCalled();
+  });
+});
+
 it('does not publish an unchanged shared merge', async () => {
   const input = options();
   const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
@@ -733,8 +792,8 @@ describe('move notices, after an organiser deletes their account', () => {
     expect(input.onMoveNotices).toHaveBeenCalledWith(gone, expect.anything());
     expect(sent(mockReconcile.mock.calls[1][0])).toEqual({ outings: [], dayRounds: 0 });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
-    // The merge after it starts from the moved documents, whether or not the store has rendered them.
-    expect(mockMergeShared.mock.calls.at(-1)?.[0].outings[0].detached).toBe(true);
+    // Nothing is merged into the documents from before the move: the push after it does that, from the store's.
+    expect(mockMergeShared).not.toHaveBeenCalled();
   });
 
   it('reads the shared pull first when they change something, and goes through first contact, since every id it pushed has moved', async () => {
@@ -896,7 +955,7 @@ describe('courses the admin removed (#382)', () => {
     expect(mockPullRemovals.mock.invocationCallOrder[0]).toBeLessThan(mockReconcile.mock.invocationCallOrder[0]);
   });
 
-  it('before a push in a running session, and the merge after it starts from the swapped documents', async () => {
+  it('before a push in a running session, and merges nothing into the documents from before the swap', async () => {
     const input = options();
     const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
@@ -910,7 +969,7 @@ describe('courses the admin removed (#382)', () => {
     await waitFor(() => expect(view.result.current.status).toBe('synced'));
 
     expect(input.onCourseRemovals).toHaveBeenCalledWith(merged, expect.anything());
-    expect(mockMergeShared.mock.calls.at(-1)?.[0].courses.map((c) => c.id)).not.toContain(course.id);
+    expect(mockMergeShared).not.toHaveBeenCalled();
   });
 
   it("doesn't carry on once sync has gone off while it read the removals or the kept course", async () => {

@@ -158,8 +158,9 @@ As of October 2026:
 ## Known limits
 
 - The active app uses locally persisted snapshots for backup and shared outing
-  sync. It pushes after local changes and then pulls shared data; a passive
-  device does not yet receive another phone's edit immediately. The mutation
+  sync. It pushes after local changes and then pulls shared data. There is no live
+  feed: a phone isn't sent another golfer's score as it's entered
+  ([#564](https://github.com/jwh3times/PressGolf/issues/564)). The mutation
   queue and realtime transport exist in `src/sync/`, but are not connected to
   `AppStore` yet.
 - Joining and row-level-security boundaries are automated, but a full round
@@ -185,15 +186,17 @@ As of October 2026:
   one, and a score or junk claim cleared there while the app was closed comes back.
 - Two phones on one account each keep what the other added or changed
   ([#531](https://github.com/jwh3times/PressGolf/issues/531)), but a phone catches up
-  only when Press starts or signs in, or at its next change if that failed, as with no signal
-  ([#528](https://github.com/jwh3times/PressGolf/issues/528)), and where both changed the
+  when Press starts, at sign-in, and on coming back to Press 15 minutes or more after it
+  last did, not by itself while it stays open on screen
+  ([#562](https://github.com/jwh3times/PressGolf/issues/562)). A sync that failed, as with
+  no signal, is tried again at the next change or on coming back. Where both changed the
   same thing, the one that syncs last wins. **Update both phones
   before opening either:** one still on v1.6.0 or earlier deletes whatever it lacks from
   the account, and an updated phone then removes it too. The first sync after updating
   deletes nothing, but where the two phones differ the one syncing keeps its own copy, so
   a round posted on the other can reopen once, and if each added a different player to the
   same round, one is dropped from it. This has been checked in Jest and against
-  a local stack, not on two phones.
+  a local stack, and catching up on coming back in Jest only, not on two phones.
 - Remote pruning after local deletion and adopting an existing season on a
   fresh physical device are covered by tests, not by a live-device pass.
 - Searching the course library

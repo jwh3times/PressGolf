@@ -21,6 +21,7 @@ import { fonts, radius } from '../theme/tokens';
 import { MaxScorePicker } from '../components/MaxScorePicker';
 import { HandicapPicker } from '../components/HandicapPicker';
 import { formatIndex, parseIndex } from '../domain/handicap';
+import { useNumberBox } from '../hooks/useNumberBox';
 
 export default function RosterScreen() {
   const styles = useStyles();
@@ -262,7 +263,6 @@ function enteredOn(at: number): string {
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-/** Kept as typed while editing, so "12." or "+" part-way through is not rewritten under the thumb. */
 function IndexField({
   player,
   onChange,
@@ -270,7 +270,12 @@ function IndexField({
   player: Player;
   onChange: (patch: Pick<Player, 'handicapIndex' | 'handicapUpdatedAt'>) => void;
 }) {
-  const [text, setText] = useState(player.handicapIndex == null ? '' : formatIndex(player.handicapIndex));
+  const { input } = useNumberBox({
+    stored: player.handicapIndex,
+    parse: parseIndex,
+    format: formatIndex,
+    onChange: (index) => onChange({ handicapIndex: index, handicapUpdatedAt: index == null ? null : Date.now() }),
+  });
   const updated = player.handicapUpdatedAt == null ? null : enteredOn(player.handicapUpdatedAt);
   return (
     <Field
@@ -278,13 +283,8 @@ function IndexField({
       accessibilityLabel={`Handicap index for ${player.name}`}
       placeholder="None"
       keyboardType="numbers-and-punctuation"
-      value={text}
+      {...input}
       hint={`${updated ? `Updated ${updated}. ` : ''}A plus index starts with +, e.g. +1.4. Leave blank for none.`}
-      onChangeText={(next) => {
-        setText(next);
-        const index = parseIndex(next);
-        onChange({ handicapIndex: index, handicapUpdatedAt: index == null ? null : Date.now() });
-      }}
     />
   );
 }

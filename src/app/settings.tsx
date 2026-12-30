@@ -7,7 +7,7 @@ import { ModalHeader, Screen } from '../components/Screen';
 import { SiteLinks } from '../components/SiteLinks';
 import { Body, Card, ChevronRow, Eyebrow, Mono, Switch } from '../components/primitives';
 import { useStore } from '../store/AppStore';
-import type { SyncState } from '../sync/useDataSync';
+import type { SyncState } from '../sync/sync-outcome';
 import { alpha } from '../theme/color';
 import { makeStyles, useTheme, useThemeSetting } from '../theme/theme';
 import { THEME_ACCENTS, THEME_BASES } from '../theme/themes';

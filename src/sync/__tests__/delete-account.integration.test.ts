@@ -5,7 +5,7 @@ import { mergeShared } from '../merge-shared';
 import { applyMoveNotices, followMoveNotices, keepingPhoneOnly } from '../move-notices';
 import { pullMoveNotices, pullSharedOutings, pullSnapshot, pushChanges, pushSnapshot, reconcile } from '../remote';
 import { TABLES, coursesUsed, emptySnapshot, fromRows, toRows, type Documents, type Snapshot } from '../rows';
-import { adoptedSeason, syncFailure } from '../useDataSync';
+import { adoptedSeason, syncFailure } from '../sync-outcome';
 import {
   accountGone,
   currentUserId,
