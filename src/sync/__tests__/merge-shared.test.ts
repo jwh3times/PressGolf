@@ -97,10 +97,14 @@ describe('mergeShared', () => {
 
   it('is stable: merging the same thing twice changes nothing the second time', () => {
     const mine = local();
-    const shared = { ...NOTHING, outings: [mine.outings[0]], rounds: [] };
-    const once = mergeShared(mine, shared);
-    const twice = mergeShared(once, shared);
+    const outing = mine.outings[0];
+    // Read afresh each time, as a pull is: the same day in new objects (#564).
+    const pulled = (): Documents =>
+      structuredClone({ ...NOTHING, outings: [outing], rounds: mine.rounds.filter((r) => r.outingId === outing.id), groups: [mine.groups[0]] });
+    const once = mergeShared(mine, pulled());
+    const twice = mergeShared(once, pulled());
     expect(twice).toEqual(once);
+    expect(changesAnything(once, twice)).toBe(false);
   });
 });
 

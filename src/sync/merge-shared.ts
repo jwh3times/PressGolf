@@ -21,9 +21,19 @@ import { currentVersion } from '../domain/course-version';
 import type { Course, Group, HoleNote, Outing, Round } from '../domain/types';
 import type { Documents } from './rows';
 
+const sameContents = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * `local` with the incoming copy of each item it shares, and the ones it lacks. An item that
+ * comes back as the phone has it stays the phone's own object: a new one would read as a
+ * change, and every change is another push, which pulls it again (#564).
+ */
 function mergeById<T extends { id: string }>(local: T[], incoming: T[]): T[] {
   const winners = new Map(incoming.map((item) => [item.id, item]));
-  const merged = local.map((item) => winners.get(item.id) ?? item);
+  const merged = local.map((item) => {
+    const theirs = winners.get(item.id);
+    return theirs && !sameContents(theirs, item) ? theirs : item;
+  });
   const seen = new Set(local.map((item) => item.id));
   for (const item of incoming) if (!seen.has(item.id)) merged.push(item);
   return merged;
@@ -46,7 +56,7 @@ function mergeCourses(local: Course[], incoming: Course[], keep: ReadonlySet<str
     // them, and an organiser's are whatever the shared pull has now.
     const kept = keep.has(course.id) && currentVersion(there) <= currentVersion(course);
     const next = withNotes(kept ? course : there, [...course.notes.filter(isOwnNote), ...there.notes.filter((note) => !isOwnNote(note))]);
-    if (JSON.stringify(next) === JSON.stringify(course)) return course;
+    if (sameContents(next, course)) return course;
     changed = true;
     return next;
   });
@@ -65,7 +75,7 @@ function withNotes(course: Course, notes: HoleNote[]): Course {
     .map((note, index) => ({ note, index }))
     .sort((a, b) => a.note.number - b.note.number || a.index - b.index)
     .map(({ note }) => note);
-  return JSON.stringify(ordered) === JSON.stringify(course.notes) ? course : { ...course, notes: ordered };
+  return sameContents(ordered, course.notes) ? course : { ...course, notes: ordered };
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -87,10 +97,8 @@ export function mergeShared(local: Documents, shared: Documents, keepCourses: Re
   const rounds: Round[] = mergeById(local.rounds, shared.rounds);
 
   const haveGroup = new Set(local.groups.map((g) => g.id));
-  const groups: Group[] = [
-    ...local.groups,
-    ...shared.groups.filter((g) => !haveGroup.has(g.id)),
-  ];
+  const newGroups = shared.groups.filter((g) => !haveGroup.has(g.id));
+  const groups: Group[] = newGroups.length > 0 ? [...local.groups, ...newGroups] : local.groups;
 
   // A bag and its marks are their owner's alone, and never come with an outing.
   return {

@@ -159,7 +159,10 @@ As of October 2026:
 
 - The active app uses locally persisted snapshots for backup and shared outing
   sync. It pushes after local changes and then pulls shared data. There is no live
-  feed: a phone isn't sent another golfer's score as it's entered
+  feed: a phone isn't sent another golfer's score as it's entered. While Press is on
+  screen and a shared outing isn't finished, it checks for new scores once a minute, so
+  a phone that's only watching can be about a minute behind. Opened with no signal, it
+  starts checking only after a change or coming back to Press gets a sync through
   ([#564](https://github.com/jwh3times/PressGolf/issues/564)). The mutation
   queue and realtime transport exist in `src/sync/`, but are not connected to
   `AppStore` yet.
@@ -187,10 +190,11 @@ As of October 2026:
 - Two phones on one account each keep what the other added or changed
   ([#531](https://github.com/jwh3times/PressGolf/issues/531)), but a phone catches up
   when Press starts, at sign-in, and on coming back to Press 15 minutes or more after it
-  last did, not by itself while it stays open on screen
-  ([#562](https://github.com/jwh3times/PressGolf/issues/562)). A sync that failed, as with
-  no signal, is tried again at the next change or on coming back. Where both changed the
-  same thing, the one that syncs last wins. **Update both phones
+  last did. While it stays open on screen, only a shared outing that isn't finished
+  updates by itself ([#562](https://github.com/jwh3times/PressGolf/issues/562)). A sync
+  that failed, as with no signal, is tried again at the next change or on coming back, or
+  at the next of a shared outing's checks. Where both changed the same thing, the one that
+  syncs last wins. **Update both phones
   before opening either:** one still on v1.6.0 or earlier deletes whatever it lacks from
   the account, and an updated phone then removes it too. The first sync after updating
   deletes nothing, but where the two phones differ the one syncing keeps its own copy, so

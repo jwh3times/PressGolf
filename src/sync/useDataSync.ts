@@ -44,6 +44,13 @@ const PUSH_DELAY_MS = 2500;
 const CATCH_UP_AFTER_MS = 15 * 60_000;
 
 /**
+ * How long after a sync a phone in a shared outing makes another, while Press is on screen and
+ * the outing isn't finished (#564). Nobody may be touching a phone that's only watching, so
+ * nothing else would bring it the scores the others enter.
+ */
+const WATCH_EVERY_MS = 60_000;
+
+/**
  * Keeps one account's data on the server.
  *
  * Nothing here is on the path of an edit. The store has already saved to the
@@ -349,6 +356,17 @@ export function useDataSync(options: {
       subscription.remove();
     };
   }, [enabled]);
+
+  // Watching a shared outing (#564). `state` changes with every sync, failed ones included, so
+  // the minute counts from the last one, and a refresh with no signal isn't the last.
+  useEffect(() => {
+    if (!enabled || state.status === 'syncing') return;
+    if (!sharedHas.current.outings.some((outing) => outing.status === 'active')) return;
+    const watch = setInterval(() => {
+      if (AppState.currentState !== 'background') schedule();
+    }, WATCH_EVERY_MS);
+    return () => clearInterval(watch);
+  }, [enabled, state, schedule]);
 
   const settle = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
