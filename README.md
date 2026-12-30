@@ -185,7 +185,7 @@ As of October 2026:
   one, and a score or junk claim cleared there while the app was closed comes back.
 - Two phones on one account each keep what the other added or changed
   ([#531](https://github.com/jwh3times/PressGolf/issues/531)), but a phone catches up
-  only when Press starts or signs in
+  only when Press starts or signs in, or at its next change if that failed, as with no signal
   ([#528](https://github.com/jwh3times/PressGolf/issues/528)), and where both changed the
   same thing, the one that syncs last wins. **Update both phones
   before opening either:** one still on v1.6.0 or earlier deletes whatever it lacks from

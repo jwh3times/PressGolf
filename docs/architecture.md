@@ -1238,10 +1238,10 @@ This erase leaves the server alone; Settings', with sync on, reaches it. The nex
 prunes the account's groups, rounds, outings, bag, marks and hole notes, and leaves its
 courses in the [library](#searching-the-library) (#514). If first contact is still
 running, the push after it does that, and what first contact found doesn't reach the
-phone (#531). If first contact has failed, nothing is pushed, and the next one adopts the
-account's data back. So it does when the app closes before that push. The account's other
-phones don't empty: the next to make first contact sends its own copy back up
-([the last-synced record](#the-last-synced-record)).
+phone (#531). If first contact has failed, nothing is pushed: the erase makes it again, and
+once it goes through it adopts the account's data back (#561). So it does when the app closes
+before that push. The account's other phones don't empty: the next to make first contact
+sends its own copy back up ([the last-synced record](#the-last-synced-record)).
 
 The sign-in screen renders before the store exists, so it asks
 `datasetHoldsData(false)` and calls `clearDataset(false)` in

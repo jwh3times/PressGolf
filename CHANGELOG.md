@@ -21,6 +21,9 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ### Fixed
 
+- Opening Press with no signal no longer stops backup until the app restarts. Once the signal
+  is back, the next change you make backs up everything on the phone, and brings down what your
+  other phone added meanwhile (#561).
 - On Score, **Mark the green for suggestions** is easier to tap. The club suggestion button
   now meets Android's 48 dp minimum height (#541).
 
