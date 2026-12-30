@@ -21,7 +21,7 @@ import {
   SupabaseTransport,
 } from '../supabase';
 import type { Mutation, RemoteChanges } from '../types';
-import { adoptedSeason } from '../useDataSync';
+import { adoptedSeason } from '../sync-outcome';
 import { demoDocuments } from './fixtures';
 
 /**

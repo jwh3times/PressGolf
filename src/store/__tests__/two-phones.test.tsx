@@ -215,6 +215,7 @@ const newRound = (playing: string[] = group.players.map((p) => p.id)) => makeRou
 beforeEach(async () => {
   jest.useFakeTimers();
   appStateListeners.clear();
+  AppState.currentState = 'active';
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     const heard = listener as (state: AppStateStatus) => void;
     appStateListeners.add(heard);
@@ -1456,6 +1457,21 @@ describe('coming back to Press (#562)', () => {
     return posted;
   }
 
+  /** A shared outing's one card, open on both phones. */
+  async function sharedCard(): Promise<Round> {
+    let outing!: Outing;
+    let card!: Round;
+    await on('A', () => {
+      card = newRound();
+      outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
+      card = { ...card, outingId: outing.id };
+      store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
+    });
+    mockServer.set('outing_members', [{ outing_id: outing.id, user_id: 'ann', owner_id: 'ann' }]);
+    await on('B', () => store.setActiveRound(card.id));
+    return card;
+  }
+
   it('shows a round the other phone posted, after 15 minutes', async () => {
     const posted = await postedOnA();
     expect(ids(store.rounds)).toEqual([first.id]);
@@ -1704,16 +1720,7 @@ describe('coming back to Press (#562)', () => {
       },
     ],
   ])('keeps every score entered on a shared card while %s runs', async (_what, begin) => {
-    let outing!: Outing;
-    let card!: Round;
-    await on('A', () => {
-      card = newRound();
-      outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
-      card = { ...card, outingId: outing.id };
-      store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
-    });
-    mockServer.set('outing_members', [{ outing_id: outing.id, user_id: 'ann', owner_id: 'ann' }]);
-    await on('B', () => store.setActiveRound(card.id));
+    const card = await sharedCard();
     const [ann, ben] = card.playerIds;
     await openSinceBefore('B', () => on('A', () => store.setScore(ben, 0, 6)));
 
@@ -1733,15 +1740,46 @@ describe('coming back to Press (#562)', () => {
     await close('B');
   });
 
+  it("doesn't take a shared score it hasn't shown for one cleared here, when closed before it could", async () => {
+    const card = await sharedCard();
+    const [ann, ben] = card.playerIds;
+    await openSinceBefore('B', () => on('A', () => store.setScore(ben, 0, 6)));
+
+    mockServer.takeOver(20);
+    await act(async () => store.addClub('Driver'));
+    await wait(2500);
+    expect(store.sync.status).toBe('syncing');
+    await act(async () => store.setScore(ann, 0, 4));
+    await wait(2000);
+    expect(store.sync.status).toBe('synced');
+    expect(roundOf(card.id)(store)?.scores[ben][0]).toBeNull();
+    await close('B');
+    mockServer.takeOver(0);
+    await on('B');
+
+    expect(mockServer.rows('scores').filter((row) => row.player_id === ben && row.hole === 0 && row.round_id === card.id).map((row) => row.strokes)).toEqual([6]);
+    expect((await look('B', roundOf(card.id)))?.scores[ben][0]).toBe(6);
+  });
+
+  it('syncs once more after a catch-up, to merge shared outings, and then stops', async () => {
+    await postedOnA();
+    const asked = whatIsAsked();
+
+    await comeBackAfter(15);
+    await wait(20_000);
+
+    // Every sync starts by reading these, in two requests: the catch-up, and the push after it.
+    expect(asked.filter((table) => table === 'course_removals')).toHaveLength(4);
+    await close('B');
+  });
+
   it('tries again when Press was left before its first sync had even begun', async () => {
     const posted = await postedOnA();
     await close('B');
     mockServer.goOffline();
-    const { currentState } = AppState;
     AppState.currentState = 'background';
     await start('B');
     await wait(10_000);
-    AppState.currentState = currentState;
     expect(store.sync.status).toBe('error');
     mockServer.goOnline();
 

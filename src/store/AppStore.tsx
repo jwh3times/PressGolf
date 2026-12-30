@@ -52,7 +52,8 @@ import type {
 import { useAuth } from '../auth/AuthProvider';
 import { applyFollowed, type MoveNotice } from '../sync/move-notices';
 import { deleteAccount as deleteAccountRemote, isSupabaseConfigured } from '../sync/supabase';
-import { useDataSync, type SyncState } from '../sync/useDataSync';
+import type { SyncState } from '../sync/sync-outcome';
+import { useDataSync } from '../sync/useDataSync';
 import { followRemovals, type CourseRemoval } from '../sync/course-removals';
 import type { LastSynced } from '../sync/last-synced';
 import { emptySnapshot, type Documents, type SeenCells } from '../sync/rows';
