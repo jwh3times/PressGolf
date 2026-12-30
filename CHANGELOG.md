@@ -12,6 +12,13 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 
 ### Changed
 
+- Press now catches up with your account when you come back to it, not only when it starts. If
+  it's been 15 minutes or more since it last did, rounds, scores and changes from your other
+  phone appear, and shared outings refresh. If the last sync failed, it's tried again as soon as
+  you're back. Nothing you've entered on this phone is undone, and there's nothing to tap (#562).
+- A club's carry, a handicap index, and a tee's slope and rating change on screen when they change
+  on your other phone, unless you're typing in the box. **New round** and **New outing** count only
+  the ticked players still in the group, so a round can't start with nobody in it (#562).
 - The app, account deletion, scorecard reading and course lookup now use supabase-js 2.121.0 (#530).
 - Contributors using Codex can now review and trust the repository guard in `/hooks` to block
   risky commands and edits to generated files. The new `/deliver` skill stays off until the
@@ -24,6 +31,8 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 - Opening Press with no signal no longer stops backup until the app restarts. Once the signal
   is back, the next change you make backs up everything on the phone, and brings down what your
   other phone added meanwhile (#561).
+- A score entered on a shared outing's card while a sync was running could disappear from the
+  phone without reaching the account. It's now kept and sent (#562).
 - On Score, **Mark the green for suggestions** is easier to tap. The club suggestion button
   now meets Android's 48 dp minimum height (#541).
 
