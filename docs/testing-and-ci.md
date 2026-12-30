@@ -26,6 +26,14 @@ When a change touches a Markdown document, or adds or removes one, also run:
 node scripts/check-docs.mjs   # local links and anchors resolve, and the doc map lists every document
 ```
 
+When a change touches `site/cloudflare.config.ts`, `site/vite.config.ts` or the site's
+packages, which the commands above leave out, also run, in `site/`:
+
+```bash
+npm ci
+npm run check               # builds the Worker and dry-runs its deploy; sends nothing
+```
+
 `scripts/scan-eval/` is TypeScript that Node runs as it is, so `test:scripts` doesn't cover
 it: its Jest tests run with `npm run test:coverage`, and the integration tests below run it
 against the local stack.
@@ -220,6 +228,13 @@ Worker's **Settings → Build**, and leaves the build command empty:
 
 A branch cut before the scripts existed (#558) fails its Preview build until it is
 updated from `main`; that check isn't required for merging.
+
+`cf deploy` can stop a deploy of `main` instead of overwriting a change made
+elsewhere; the site then keeps serving its previous version. If the Worker was last
+changed in the Cloudflare dashboard, it stops when `site/cloudflare.config.ts` and the
+live settings differ, and its log lists the differences: bring the file in line. If the
+Worker was last changed through Cloudflare's API, it stops without comparing them:
+check the live settings, then add `--force` to the `deploy` script for one deploy.
 
 `site/worker.ts` sends `www` to the bare domain, answers `/reset/` and
 `/confirm/` (`site/link-pages.ts`), and serves everything else from

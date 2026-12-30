@@ -15,6 +15,9 @@ export default defineConfig({
     entrypoint: './worker.ts',
     compatibilityDate: '2026-10-13',
     workersDev: false,
+    // Off by default too, but said here: `cf deploy` can stop in CI when the
+    // configuration doesn't match the live Worker (docs/testing-and-ci.md).
+    previewUrls: false,
     // The files are Vite's public folder, ./public. The Worker runs first to
     // send www to the bare domain and to answer /reset/ and /confirm/.
     assets: { runWorkerFirst: true, notFoundHandling: 'none' },

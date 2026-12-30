@@ -26,7 +26,8 @@
   local type-check, secrets and deploy), EAS build profiles, the Android
   Maps key, Android permissions, App Store and Play submission, MCP servers, troubleshooting.
   **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
-  `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
+  `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`,
+  `site/vite.config.ts`: § Local ports);
   `.mcp.json`, `.codex/config.toml`, the `permissions.ask` or `permissions.allow` list or the
   hooks in `.claude/settings.json` or `.codex/hooks.json`, or what `scripts/guard.mjs` stops, changes
   (§ MCP servers); `package.json` scripts or the Expo SDK change; `app.json`'s `android.blockedPermissions` or a plugin's
