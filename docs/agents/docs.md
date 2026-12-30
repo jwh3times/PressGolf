@@ -26,7 +26,8 @@
   local type-check, secrets and deploy), EAS build profiles, the Android
   Maps key, Android permissions, App Store and Play submission, MCP servers, troubleshooting.
   **When:** a host port is added or moved (`--port` in `package.json` scripts, a port in
-  `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`: § Local ports);
+  `supabase/config.toml`, `tests/web/serve.mjs`, `scripts/store-listing.mjs`,
+  `site/vite.config.ts`: § Local ports);
   `.mcp.json`, `.codex/config.toml`, the `permissions.ask` or `permissions.allow` list or the
   hooks in `.claude/settings.json` or `.codex/hooks.json`, or what `scripts/guard.mjs` stops, changes
   (§ MCP servers); `package.json` scripts or the Expo SDK change; `app.json`'s `android.blockedPermissions` or a plugin's
@@ -47,10 +48,11 @@
   web UI and native smoke suites, repository protections, manual validation status. **When:**
   `.github/workflows/`, `.oxlintrc.json`, a test or check script in `package.json`, `coverageThreshold`,
   `scripts/check-patch-coverage.mjs`, `playwright.config.ts`, `tests/web/`, `.maestro/`,
-  `site/wrangler.jsonc`, `site/package.json`, or a repository ruleset (`Protect main`, `Protect Release Tags`) changes;
+  `site/cloudflare.config.ts`, `site/vite.config.ts`, `site/package.json`, or a repository ruleset
+  (`Protect main`, `Protect Release Tags`) changes;
   a change starts or stops needing a local check (§ Local checks, the list people follow;
   `/open-pr` runs its own copy, `docs/agents/open-pr.md` § Fast checks, so a change to which
-  paths call for the integration tests goes in both).
+  paths call for the integration tests or the site's check goes in both).
 - `docs/account-deletion-device-check.md` — two-phone walkthrough and results sheet for #215.
   **When:** account deletion, signed-out erase, shared outings, sync or the controls used
   to check them change.
@@ -143,4 +145,4 @@ volatile service prices or quotas outside a dated research note.
 - Repository layout: `src/*/`, `scripts/*`, `.maestro/*` against `docs/architecture.md`
   § Repository layout
 - Jest suites (dated in `README.md`): `npx jest --listTests`
-- Site pages: `site/public/**/index.html`; the Worker `name` in `site/wrangler.jsonc`
+- Site pages: `site/public/**/index.html`; the Worker `name` in `site/cloudflare.config.ts`

@@ -57,6 +57,7 @@ number from the private block and is added here.
 | 8086 | Metro (Expo dev server, native and web) | `--port 8086` in the `package.json` scripts |
 | 8099 | Static web build for the Playwright suite | `tests/web/serve.mjs`, `playwright.config.ts` |
 | 8098 | Store-listing renderer | `scripts/store-listing.mjs` |
+| 5773 | The support site's local Worker (`npm run dev` in `site/`) | `site/vite.config.ts` |
 | 54350 | Supabase shadow database (`db diff`) | `supabase/config.toml` |
 | 54351 | Supabase API gateway: REST, Auth, Storage, `/mcp` | `supabase/config.toml`, `.mcp.json`, `.codex/config.toml` |
 | 54352 | Supabase Postgres | `supabase/config.toml` |
@@ -66,7 +67,7 @@ number from the private block and is added here.
 | 54358 | Edge runtime inspector | `supabase/config.toml` `[edge_runtime]` |
 | 54359 | Supabase pooler (off) | `supabase/config.toml` `[db.pooler]` |
 
-The slot's other ports (Vite 5773, preview 4773, Postgres 6032–6034, pgAdmin
+The slot's other ports (Vite preview 4773, Postgres 6032–6034, pgAdmin
 5650) are reserved and unused, and nothing in the private block is taken yet.
 Expo fails rather than drifting when 8086 is busy in a non-interactive run, and
 asks before taking another port in a terminal: answer no, because the local

@@ -53,8 +53,8 @@ yarn-error.*
 # python (scripts/generate-icons.py)
 __pycache__/
 
-# Wrangler local state (site/)
-.wrangler/
+# The cf CLI's build output, generated types and local state (site/)
+.cloudflare/
 
 # The scan eval's cards (#403): scorecard photos, usually someone else's copyright,
 # and their typed answers. Never committed: docs/development.md § The scan eval.

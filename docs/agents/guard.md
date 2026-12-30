@@ -25,9 +25,10 @@ Each `##` heading is one setting, defined in `.agents/skills/open-pr/settings/gu
 - `^npm\b.*\s(run|run-script) deploy\b` — in `site/`, it deploys pressgolf.cc to production, which
   only Cloudflare's Workers Builds does, on a merge. `npm run check` there bundles the Worker and
   sends nothing.
-- `^(npx (-y |--yes )?)?wrangler(@\S+)? (.*\s)?deploy\b(?!.*\s--dry-run\b)` — it deploys
-  pressgolf.cc to production, which only Cloudflare's Workers Builds does, on a merge.
-  `npm run check` in `site/` tests the bundle.
+- `^(npx (-y |--yes )?)?(cf|cloudflare|wrangler)(@\S+)? (?!(previews|docs|cli|schema)\s)(.*\s)?deploy\b(?!.*\s--dry-run\b)` — it
+  deploys pressgolf.cc to production, which only Cloudflare's Workers Builds does, on a merge.
+  `npm run check` in `site/` tests the bundle. The site no longer uses `wrangler`, which would
+  still deploy it, with a configuration it guesses.
 - `^node (\.[\\/])?scripts[\\/]release-tag\.mjs\b` — it tags a release and pushes the tag. Test it only
   through `node --test scripts/release-tag.test.mjs`; the **Tag the release** job runs it.
 - `^((npx|bunx) (-y |--yes )?)?eas(-cli(@\S+)?)? build:configure\b` — the project is already

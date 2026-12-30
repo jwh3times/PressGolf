@@ -20,6 +20,9 @@ Together they cover what the required **Tests, types, lint** check runs, and the
 - repo root, only when `package.json`, `package-lock.json`, `app.json`, `app.config.js` or
   `eas.json` changed: `npx expo-doctor` (**Tests, types, lint**; needs network), fixed by
   `npx expo install --fix`
+- `site/`, only when `site/cloudflare.config.ts`, `site/vite.config.ts`, `site/package.json` or
+  `site/package-lock.json` changed: `npm ci`, then `npm run check`. It builds the Worker and
+  dry-runs its deploy; no required check covers it
 - repo root, only when `src/sync/`, `scripts/scan-eval/`, `supabase/migrations/`,
   `supabase/functions/`, `supabase/templates/`, `supabase/config.toml` (its auth settings),
   `site/worker.ts` or `site/link-pages.ts` changed, and Docker is running (`docker info`):

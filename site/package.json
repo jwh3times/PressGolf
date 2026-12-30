@@ -1,13 +1,16 @@
 {
   "name": "pressgolf-site",
   "private": true,
+  "type": "module",
   "scripts": {
-    "check": "wrangler deploy --dry-run",
-    "deploy": "wrangler deploy",
-    "preview": "wrangler preview",
-    "dev": "wrangler dev"
+    "check": "cf deploy --dry-run",
+    "deploy": "cf deploy",
+    "preview": "cf previews deploy",
+    "dev": "cf dev"
   },
   "devDependencies": {
-    "wrangler": "^4.177.0"
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "cf": "^1.4.0",
+    "vite": "^8.4.6"
   }
 }

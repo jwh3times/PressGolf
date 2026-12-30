@@ -19,6 +19,8 @@
   ],
   "exclude": [
     "node_modules",
-    "supabase/functions"
+    "supabase/functions",
+    "site/cloudflare.config.ts",
+    "site/vite.config.ts"
   ]
 }

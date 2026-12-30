@@ -101,7 +101,7 @@ edit nothing until it is confirmed. The maintainer cuts it by running Prepare re
 
 ## Changelog check
 
-`node scripts/check-changelog.mjs --source src --source site/public --source site/worker.ts --source site/link-pages.ts --source site/wrangler.jsonc --source supabase/migrations --source supabase/functions`
+`node scripts/check-changelog.mjs --source src --source site/public --source site/worker.ts --source site/link-pages.ts --source site/cloudflare.config.ts --source site/vite.config.ts --source supabase/migrations --source supabase/functions`
 
 A change to the app, the support site, the schema or an Edge Function needs `Unreleased` to
 change; a release PR that changes the version needs its dated section. CI runs it on every pull

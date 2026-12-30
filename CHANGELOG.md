@@ -16,6 +16,8 @@ Prepare release workflow, moves them into a dated section and sets `package.json
 - Contributors using Codex can now review and trust the repository guard in `/hooks` to block
   risky commands and edits to generated files. The new `/deliver` skill stays off until the
   maintainer opts in.
+- The support site at pressgolf.cc is now built with Vite and deployed with Cloudflare's `cf`
+  command-line tool instead of Wrangler. Its pages are unchanged (#532).
 
 ### Fixed
 
