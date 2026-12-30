@@ -37,6 +37,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   mobile data all through the round. Until the outing is finished, it checks for the other
   golfers' scores once a minute while Press is on screen, so a phone that's only watching can be
   about a minute behind (#564).
+- On a shared outing's card, a phone no longer undoes what another golfer has just entered. The
+  organiser's phone could put back a score seconds after someone corrected it, or a junk claim
+  after it was taken off. The phone of a golfer who had just added a course could blank a new
+  score for everyone (#567).
 - On Score, **Mark the green for suggestions** is easier to tap. The club suggestion button
   now meets Android's 48 dp minimum height (#541).
 

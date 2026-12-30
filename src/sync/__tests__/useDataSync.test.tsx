@@ -454,6 +454,39 @@ it("reads whose a course is before pushing one neither pull has seen, as one jus
   expect(mockPush.mock.calls[1][2]).toEqual(library);
 });
 
+it('pushes nothing once sync has gone off while it read whose a course is', async () => {
+  const input = options();
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
+  await waitFor(() => expect(view.result.current.status).toBe('synced'));
+
+  let finish!: () => void;
+  mockPullShared.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(emptySnapshot()))));
+  const added = { ...makeTestCourse(), id: 'library-course' };
+  const withIt = { ...input, documents: { ...documents, courses: [...documents.courses, added] } };
+  await view.rerender(withIt);
+  await advancePush();
+  await waitFor(() => expect(mockPullShared).toHaveBeenCalledTimes(1));
+  await view.rerender({ ...withIt, enabled: false });
+  await act(async () => finish());
+  await act(async () => view.result.current.settle());
+
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+it('records what this push added when a merge comes with it (#567)', async () => {
+  const input = options();
+  const without = { ...documents, clubs: documents.clubs.slice(1) };
+  const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: { ...input, documents: without } });
+  await waitFor(() => expect(view.result.current.status).toBe('synced'));
+
+  mockChangesAnything.mockReturnValue(true);
+  await view.rerender(input);
+  await advancePush();
+  await waitFor(() => expect(input.onSharedData).toHaveBeenCalledTimes(1));
+
+  expect(input.onSynced.mock.calls.at(-1)![0].has.clubs).toEqual(toRows(documents).clubs);
+});
+
 describe('the record it hands the store (#531)', () => {
   /** The hook with a store that hands each record back only when the test says so. */
   async function withStore(lastSynced: LastSynced | null = null) {

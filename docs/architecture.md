@@ -757,7 +757,10 @@ When the two Supabase public variables are present and a user is signed in,
 5. After a successful push, shared outings and the phone's library courses are
    pulled and merged into local data, and `seenCells` is saved. If the phone's data has
    changed since the push began, as with a score entered meanwhile, that merge is left to
-   the next push, once the change is up. First contact's own pull isn't merged either:
+   the next push, once the change is up, and the pull is dropped: the next push still
+   compares with the one before it, with the scores this push sent written in
+   (`withScores`, `src/sync/baseline.ts`), because the phone hasn't got what's in the new
+   one (#567). First contact's own pull isn't merged either:
    another push follows it and does that, and the hook asks for that push itself, because a
    phone that only watches has no edit to bring one (#562). A timer that fires while another
    sync is in flight tries again rather than being dropped. When a sync fails, the next
@@ -792,6 +795,12 @@ in the dataset's one blob, and it moves in the same store update as the document
 with. While the app runs, later pushes diff against it too. One that deletes a group, player,
 outing, round, club, note or mark goes through first contact instead, since the other phone may
 have changed it since (`deletesAnItem`); erasing doesn't, as it means all of it.
+
+A shared merge that changes the phone moves the record with it (`recordAfterMerge`,
+`src/sync/baseline.ts`, #567). Left behind, it would make a score another golfer entered on
+this account's card read as typed here, and the next push would send it back over a
+correction. A row that neither the record nor the pull has isn't known to be on the server,
+so it's left out of the record and still goes up.
 
 `mergeSynced` (`src/sync/merge-synced.ts`) compares the record, the phone and the account
 item by item. A change made on one side stays, a deletion included; if both sides changed
@@ -854,8 +863,9 @@ seen a course added on another of the account's phones, leaves it there (#514). 
 on the list at the next first contact. The list is the phone's alone (#398). Before a push,
 a course on the phone that neither the last-synced record nor the last shared pull has
 seen, as one just added, sets off a shared pull first, so `splitByOwner` knows whose it is and it
-isn't pushed as this account's own. The demo and a build with no server keep the
-hand-typed **Create course**, on the phone only.
+isn't pushed as this account's own. That pull's scores and junk aren't used, since the phone
+hasn't taken them, and the push would blank a score that's new in it (#567). The demo and a
+build with no server keep the hand-typed **Create course**, on the phone only.
 
 <a id="deleting-and-merging-courses"></a>**Deleting and merging courses** (#382). The
 admin keeps the library clean from **Course library** (`src/app/course-library.tsx`),
@@ -969,7 +979,7 @@ push therefore splits the phone's rows by owner first (`splitByOwner`), using
 the last pull of the shared outings, which carries each row's `owner_id`.
 Rows the account owns, or is adding, go up as its own. Of someone else's
 outing, only the tables a guest may write (`GUEST_WRITES`: scores and junk) go
-up, only where the phone changed them since that pull, and without an
+up, only where the phone changed them since the pull it last took (step 5 above), and without an
 `owner_id`, so an edited cell stays the organiser's; a new junk claim takes the
 column's default and is the guest's. The rest of the organiser's day isn't
 pushed, nor is what the phone added under it beyond cells and junk: a player

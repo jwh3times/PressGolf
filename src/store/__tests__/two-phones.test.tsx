@@ -2230,6 +2230,22 @@ describe("a score another golfer entered on a shared card (#567)", () => {
     await close('C');
   });
 
+  it("isn't lost when a guest types it while the one before is going up", async () => {
+    const card = await guestOnTheCard();
+    const asked = whatIsAsked();
+    mockServer.takeOver(100);
+    await act(async () => store.setScore(card.playerIds[1], 0, 5));
+    // The server logs a request as it answers: after this one, the scores are on their way.
+    for (let tries = 0; !asked.includes('move_notices') && tries < 200; tries += 1) await act(async () => { await jest.advanceTimersByTimeAsync(20); });
+    expect([store.sync.status, onServer(card, 0)]).toEqual(['syncing', null]);
+
+    await act(async () => store.setScore(card.playerIds[1], 1, 4));
+    await wait(30_000);
+
+    expect([onServer(card, 0), onServer(card, 1), theirs(card, 0), theirs(card, 1)]).toEqual([5, 4, 5, 4]);
+    await close('C');
+  });
+
   it("isn't put back by the guest who first typed it, once the organiser has corrected it", async () => {
     const card = await guestOnTheCard();
     const asked = whatIsAsked();
