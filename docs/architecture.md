@@ -770,6 +770,11 @@ When the two Supabase public variables are present and a user is signed in,
    the account's other phones changed. A catch-up that's due stays due until one goes
    through, so if it fails, the next edit makes it too. An interruption that never puts
    Press in the background, such as pulling down the notifications, isn't a return.
+7. A shared merge keeps the phone's own copy of anything that comes back unchanged, because a
+   new object reads as a change and would set off another push, without end (#564). A phone
+   that's only watching has no change of its own to bring a push, so while the last shared
+   pull has an outing that isn't finished, another follows a minute after each sync
+   (`WATCH_EVERY_MS`), a failed one included, unless Press is in the background.
 
 What a sync brings can change a screen that's open. A number box (a club's carry, a handicap
 index, a tee's slope and rating) takes the new value unless it has focus (`useNumberBox` in

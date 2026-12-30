@@ -254,6 +254,21 @@ async function liveOnBoth(): Promise<Round> {
   return live;
 }
 
+/** A shared outing's one card, open on both phones. */
+async function sharedCard(): Promise<Round> {
+  let outing!: Outing;
+  let card!: Round;
+  await on('A', () => {
+    card = newRound();
+    outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
+    card = { ...card, outingId: outing.id };
+    store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
+  });
+  mockServer.set('outing_members', [{ outing_id: outing.id, user_id: 'ann', owner_id: 'ann' }]);
+  await on('B', () => store.setActiveRound(card.id));
+  return card;
+}
+
 describe('a round', () => {
   it('posted on one phone is still on the account after the other opens, and on both phones', async () => {
     const posted = newRound();
@@ -1457,21 +1472,6 @@ describe('coming back to Press (#562)', () => {
     return posted;
   }
 
-  /** A shared outing's one card, open on both phones. */
-  async function sharedCard(): Promise<Round> {
-    let outing!: Outing;
-    let card!: Round;
-    await on('A', () => {
-      card = newRound();
-      outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
-      card = { ...card, outingId: outing.id };
-      store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
-    });
-    mockServer.set('outing_members', [{ outing_id: outing.id, user_id: 'ann', owner_id: 'ann' }]);
-    await on('B', () => store.setActiveRound(card.id));
-    return card;
-  }
-
   it('shows a round the other phone posted, after 15 minutes', async () => {
     const posted = await postedOnA();
     expect(ids(store.rounds)).toEqual([first.id]);
@@ -1951,6 +1951,136 @@ describe('a phone opened with no signal', () => {
     const all = ids([posted, mine]);
     expect(roundsOnServer()).toEqual(all);
     expect(ids(store.rounds)).toEqual(all);
+    await close('B');
+  });
+});
+
+describe('a phone in a shared outing, left open (#564)', () => {
+  /** Every sync starts by reading these, in two requests. */
+  const syncsIn = (asked: string[]) => asked.filter((table) => table === 'course_removals').length / 2;
+
+  /** Another golfer's account enters a score on the card. The box stays the organiser's, as the server keeps it. */
+  function theyScore(card: Round, hole: number, strokes: number) {
+    const box = mockServer.rows('scores').find((r) => r.round_id === card.id && r.player_id === card.playerIds[1] && r.hole === hole);
+    if (!box) throw new Error('No box to score in');
+    mockServer.set('scores', mockServer.rows('scores').map((r) => (r === box ? { ...r, strokes } : r)));
+  }
+  const theirs = (card: Round, hole: number) => roundOf(card.id)(store)?.scores[card.playerIds[1]][hole] ?? null;
+
+  /** B open on the card, with its syncs at start done. */
+  async function watching(): Promise<Round> {
+    const card = await sharedCard();
+    await start('B');
+    await wait(10_000);
+    syncedByNow();
+    return card;
+  }
+
+  it('asks the server for nothing once it has synced, until a minute has passed', async () => {
+    await watching();
+    const asked = whatIsAsked();
+
+    await wait(45_000);
+
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
+  it("shows another golfer's score within about a minute, with nobody touching it, and goes on doing so", async () => {
+    const card = await watching();
+    const asked = whatIsAsked();
+
+    theyScore(card, 0, 6);
+    await wait(70_000);
+    expect(theirs(card, 0)).toBe(6);
+    theyScore(card, 1, 7);
+    await wait(70_000);
+    expect(theirs(card, 1)).toBe(7);
+
+    // Two refreshes, each followed by a push for the score it brought.
+    expect(syncsIn(asked)).toBe(4);
+    await close('B');
+  });
+
+  it('syncs once a minute when nothing changes', async () => {
+    await watching();
+    const asked = whatIsAsked();
+
+    await wait(5 * 60_000);
+
+    expect(syncsIn(asked)).toBe(4);
+    await close('B');
+  });
+
+  it.each([
+    ['its next change goes up', async () => act(async () => store.addClub('Driver'))],
+    ['it catches up on coming back', () => comeBackAfter(15)],
+  ])("shows another golfer's score when %s", async (_when, sync) => {
+    const card = await watching();
+    theyScore(card, 0, 6);
+
+    await sync();
+    await wait(10_000);
+
+    syncedByNow();
+    expect(theirs(card, 0)).toBe(6);
+    await close('B');
+  });
+
+  it('stops once the outing is finished', async () => {
+    const card = await watching();
+    mockServer.set('outings', mockServer.rows('outings').map((row) => (row.id === card.outingId ? { ...row, status: 'completed' } : row)));
+    await wait(70_000);
+    const asked = whatIsAsked();
+
+    await wait(5 * 60_000);
+
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
+  it('leaves a phone with an outing nobody has joined alone', async () => {
+    await sharedCard();
+    mockServer.set('outing_members', []);
+    await start('B');
+    await wait(10_000);
+    const asked = whatIsAsked();
+
+    await wait(5 * 60_000);
+
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
+  it('asks for nothing in the background, and goes on once Press is back on screen', async () => {
+    const card = await watching();
+    AppState.currentState = 'background';
+    await goThrough('inactive', 'background');
+    const asked = whatIsAsked();
+    await wait(5 * 60_000);
+    expect(asked).toEqual([]);
+
+    theyScore(card, 0, 6);
+    AppState.currentState = 'active';
+    await comeBack();
+    await wait(70_000);
+
+    expect(theirs(card, 0)).toBe(6);
+    await close('B');
+  });
+
+  it('goes on after a refresh with no signal', async () => {
+    const card = await watching();
+    mockServer.goOffline();
+    await wait(70_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+    theyScore(card, 0, 6);
+
+    await wait(70_000);
+
+    syncedByNow();
+    expect(theirs(card, 0)).toBe(6);
     await close('B');
   });
 });
