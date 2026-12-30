@@ -2069,6 +2069,32 @@ describe('a phone in a shared outing, left open (#564)', () => {
     await close('B');
   });
 
+  it('goes on while the notifications are pulled down', async () => {
+    const card = await watching();
+    AppState.currentState = 'inactive';
+    theyScore(card, 0, 6);
+
+    await wait(70_000);
+
+    expect(theirs(card, 0)).toBe(6);
+    await close('B');
+  });
+
+  it('stops for demo data, even after a sync that failed', async () => {
+    await watching();
+    mockServer.goOffline();
+    await wait(70_000);
+    expect(store.sync.status).toBe('error');
+    await act(async () => store.setDemoMode(true));
+    const asked = whatIsAsked();
+
+    await wait(5 * 60_000);
+
+    expect(store.demoMode).toBe(true);
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
   it('goes on after a refresh with no signal', async () => {
     const card = await watching();
     mockServer.goOffline();
