@@ -761,8 +761,8 @@ When the two Supabase public variables are present and a user is signed in,
    another push follows it and does that, and the hook asks for that push itself, because a
    phone that only watches has no edit to bring one (#562). A timer that fires while another
    sync is in flight tries again rather than being dropped. When a sync fails, the next
-   local change or coming back to Press tries again; if first contact failed, as with no
-   signal, that's first contact again and never a push (#561).
+   local change, coming back to Press or step 7's timer tries again; if first contact
+   failed, as with no signal, that's first contact again and never a push (#561).
 6. Coming back to Press from the background (`AppState`) makes first contact again if the
    last one went through 15 minutes ago or more (`CATCH_UP_AFTER_MS`), and tries a failed
    sync again at once, however recent (#562). A sync still running is waited for first. The
@@ -774,7 +774,9 @@ When the two Supabase public variables are present and a user is signed in,
    new object reads as a change and would set off another push, without end (#564). A phone
    that's only watching has no change of its own to bring a push, so while the last shared
    pull has an outing that isn't finished, another follows a minute after each sync
-   (`WATCH_EVERY_MS`), a failed one included, unless Press is in the background.
+   (`WATCH_EVERY_MS`), a failed one included, unless Press is in the background. If the
+   first contact at start fails, there's no shared pull to go by, so the timer waits for an
+   edit or coming back to Press to get one through.
 
 What a sync brings can change a screen that's open. A number box (a club's carry, a handicap
 index, a tee's slope and rating) takes the new value unless it has focus (`useNumberBox` in
@@ -1003,7 +1005,8 @@ This path provides local-first scoring, account backup, and shared snapshots.
 It is not currently an instant, conflict-free multi-device feed. A phone catches up with
 the account's other phones when Press starts, at sign-in and on coming back to it (step 6
 above), not by itself while it stays open on screen. Shared outings are pulled only as part
-of a sync; nothing tells a phone that another account has scored.
+of a sync, which an unfinished one brings about once a minute (step 7); nothing tells a
+phone that another account has scored.
 
 ## Password reset and email confirmation
 

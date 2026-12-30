@@ -33,6 +33,10 @@ Prepare release workflow, moves them into a dated section and sets `package.json
   other phone added meanwhile (#561).
 - A score entered on a shared outing's card while a sync was running could disappear from the
   phone without reaching the account. It's now kept and sent (#562).
+- A phone in a shared outing no longer syncs non-stop while Press is open, which used battery and
+  mobile data all through the round. Until the outing is finished, it checks for the other
+  golfers' scores once a minute while Press is on screen, so a phone that's only watching can be
+  about a minute behind (#564).
 - On Score, **Mark the green for suggestions** is easier to tap. The club suggestion button
   now meets Android's 48 dp minimum height (#541).
 
