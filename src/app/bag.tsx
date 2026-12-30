@@ -8,6 +8,7 @@ import { clubsToAdd, MAX_CARRY, MAX_CLUB_NAME, MAX_CLUBS, outOfOrder, parseCarry
 import { marksNaming } from '../domain/marks';
 import { SHOTS_FOR_CARRY, SHOTS_FOR_SPREAD, trackedShots, type ClubShots } from '../domain/tracked-shots';
 import type { Club } from '../domain/types';
+import { useNumberBox } from '../hooks/useNumberBox';
 import { useStore } from '../store/AppStore';
 import { makeStyles, useTheme } from '../theme/theme';
 import { fonts, MIN_TAP_TARGET, radius } from '../theme/tokens';
@@ -164,7 +165,7 @@ function ClubRow({
 }) {
   const styles = useStyles();
   const { colors, ink, scheme } = useTheme();
-  const [text, setText] = useState(club.carry == null ? '' : String(club.carry));
+  const { text, setText, input } = useNumberBox({ stored: club.carry, parse: parseCarry, onChange: onCarry });
   const typed = text.trim() !== '' && parseCarry(text) == null;
   const carry = tracked?.trackedCarry ?? null;
   const spread = tracked?.spread ?? null;
@@ -185,7 +186,7 @@ function ClubRow({
         <View style={styles.carry}>
           <TextInput
             accessibilityLabel={`${club.name} carry, in yards`}
-            value={text}
+            {...input}
             placeholder="—"
             placeholderTextColor={ink.quiet}
             keyboardType="number-pad"
@@ -193,10 +194,6 @@ function ClubRow({
             selectTextOnFocus
             selectionColor={colors.accent}
             keyboardAppearance={scheme}
-            onChangeText={(next) => {
-              setText(next);
-              onCarry(parseCarry(next));
-            }}
             style={styles.input}
           />
           <Mono size={11} style={{ color: ink.quiet }}>

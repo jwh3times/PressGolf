@@ -1,10 +1,12 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState, type AppStateStatus } from 'react-native';
 import { act, cleanup, render } from '@testing-library/react-native';
 import { makeCourse, makeOuting, makePlayer, makeRound } from '../../domain/factory';
 import type { Course, Group, Outing, Round } from '../../domain/types';
 import { pushSnapshot } from '../../sync/remote';
 import { toRows } from '../../sync/rows';
+import { accountGone } from '../../sync/supabase';
 import { AppStoreProvider, useStore, type AppStore } from '../AppStore';
 import { saveSettings } from '../persistence';
 import { MemoryServer } from './memory-server';
@@ -22,10 +24,8 @@ const mockServer = new MemoryServer();
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('../../auth/AuthProvider', () => {
-  const auth = { status: 'signed-in', email: 'ann@example.com', signOut: jest.fn() };
-  return { useAuth: () => auth };
-});
+let mockAuth = { status: 'signed-in', email: 'ann@example.com', signOut: jest.fn() };
+jest.mock('../../auth/AuthProvider', () => ({ useAuth: () => mockAuth }));
 jest.mock('../../sync/suggestions', () => ({ editCourse: jest.fn(), isAdmin: jest.fn(() => Promise.resolve(false)) }));
 jest.mock('../../sync/supabase', () => ({
   accountGone: jest.fn(() => Promise.resolve(false)),
@@ -106,15 +106,45 @@ async function offline(phone: Phone, change: () => void) {
   mockServer.goOnline();
 }
 
-/** Does something on phone A, which has been open since before B did its part. */
-async function onOpenA(partOnB: () => Promise<void>, change: () => void) {
+/** Opens Press on this phone as it was before the other did its part, which the account has since. */
+async function openSinceBefore(phone: Phone, partOnTheOther: () => Promise<void>) {
   const before = mockServer.copy();
-  await partOnB();
+  await partOnTheOther();
   const after = mockServer.copy();
   mockServer.restore(before);
-  await start('A');
+  await start(phone);
   await wait(10_000);
+  syncedByNow();
   mockServer.restore(after);
+}
+
+/** What React Native tells the app about going to the background and coming back. */
+const appStateListeners = new Set<(state: AppStateStatus) => void>();
+
+async function goThrough(...states: AppStateStatus[]) {
+  for (const state of states) await act(async () => appStateListeners.forEach((listener) => listener(state)));
+}
+
+/** Leaves Press open in the background for this long and comes back to it, as iOS reports it. No timer runs meanwhile. */
+async function comeBackAfter(minutes: number) {
+  await goThrough('inactive', 'background');
+  jest.setSystemTime(Date.now() + minutes * 60_000);
+  await goThrough('inactive', 'active');
+}
+
+/** The tables the server is asked for from now on, while it answers as ever. */
+function whatIsAsked(): string[] {
+  const asked: string[] = [];
+  mockServer.goOffline((table) => {
+    asked.push(table);
+    return false;
+  });
+  return asked;
+}
+
+/** Does something on phone A, which has been open since before B did its part. */
+async function onOpenA(partOnB: () => Promise<void>, change: () => void) {
+  await openSinceBefore('A', partOnB);
   await act(async () => change());
   await wait(10_000);
   syncedByNow();
@@ -178,7 +208,15 @@ const newRound = (playing: string[] = group.players.map((p) => p.id)) => makeRou
 /** A group of four with one posted round, on both phones and on the account. */
 beforeEach(async () => {
   jest.useFakeTimers();
+  appStateListeners.clear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    const heard = listener as (state: AppStateStatus) => void;
+    appStateListeners.add(heard);
+    return { remove: () => appStateListeners.delete(heard) } as unknown as ReturnType<typeof AppState.addEventListener>;
+  });
   mockServer.reset();
+  mockAuth = { ...mockAuth, status: 'signed-in' };
+  jest.mocked(accountGone).mockResolvedValue(false);
   saved.clear();
   course = makeCourse('Pine Hollow');
   await on('A', () => {
@@ -1396,6 +1434,359 @@ describe('while the first sync runs', () => {
       [all, [], 4],
       [all, [], 4],
     ]);
+  });
+});
+
+describe('coming back to Press (#562)', () => {
+  /** A posts a round while B is open. */
+  async function postedOnA(): Promise<Round> {
+    const posted = newRound();
+    await openSinceBefore('B', () =>
+      on('A', () => {
+        store.startRound(posted);
+        store.completeRound(posted.id);
+      }),
+    );
+    return posted;
+  }
+
+  it('shows a round the other phone posted, after 15 minutes', async () => {
+    const posted = await postedOnA();
+    expect(ids(store.rounds)).toEqual([first.id]);
+
+    await comeBackAfter(15);
+    await wait(10_000);
+
+    syncedByNow();
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    expect(roundsOnServer()).toEqual(ids([first, posted]));
+    await close('B');
+  });
+
+  it('asks the server for nothing when it caught up less than 15 minutes ago', async () => {
+    await postedOnA();
+    const asked = whatIsAsked();
+
+    await comeBackAfter(14);
+    await wait(10_000);
+
+    expect(asked).toEqual([]);
+    expect(ids(store.rounds)).toEqual([first.id]);
+    await close('B');
+  });
+
+  it('catches up once 15 minutes have passed since it last did, however short each time away', async () => {
+    const posted = await postedOnA();
+
+    await comeBackAfter(8);
+    await wait(10_000);
+    expect(ids(store.rounds)).toEqual([first.id]);
+    await comeBackAfter(8);
+    await wait(10_000);
+
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    await close('B');
+  });
+
+  it("isn't put off by this phone's own changes going up", async () => {
+    const posted = await postedOnA();
+
+    await comeBackAfter(8);
+    await act(async () => store.addClub('Driver'));
+    await wait(10_000);
+    expect(mockServer.rows('clubs')).toHaveLength(1);
+    await comeBackAfter(8);
+    await wait(10_000);
+
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    await close('B');
+  });
+
+  it('does nothing when the notifications were pulled down, however long ago it caught up', async () => {
+    await postedOnA();
+    // Having been away once doesn't make this a return.
+    await comeBackAfter(1);
+    jest.setSystemTime(Date.now() + 60 * 60_000);
+    const asked = whatIsAsked();
+
+    await goThrough('inactive', 'active');
+    await wait(10_000);
+
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
+  it('sends what failed to go up, however soon, with no further change', async () => {
+    const mine = newRound();
+    await start('B');
+    await wait(10_000);
+    mockServer.goOffline();
+    await act(async () => store.startRound(mine));
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+
+    await comeBackAfter(1);
+    await wait(10_000);
+
+    syncedByNow();
+    expect(roundsOnServer()).toEqual(ids([first, mine]));
+    const asked = whatIsAsked();
+    await comeBackAfter(1);
+    await wait(10_000);
+    expect(asked).toEqual([]);
+    await close('B');
+  });
+
+  it('catches up, however soon, when Press was opened with no signal', async () => {
+    const [posted, mine] = [newRound(), newRound()];
+    await on('A', () => {
+      store.startRound(posted);
+      store.completeRound(posted.id);
+    });
+    mockServer.goOffline();
+    await start('B');
+    await wait(1000);
+    await act(async () => store.startRound(mine));
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+
+    await comeBackAfter(1);
+    await wait(10_000);
+
+    syncedByNow();
+    const all = ids([first, posted, mine]);
+    expect(roundsOnServer()).toEqual(all);
+    expect(ids(store.rounds)).toEqual(all);
+    await close('B');
+  });
+
+  it('takes away a round the other phone deleted, and keeps one scored in here since', async () => {
+    const live = await liveOnBoth();
+    await openSinceBefore('B', () =>
+      on('A', () => {
+        store.deleteRound(first.id);
+        store.deleteRound(live.id);
+      }),
+    );
+
+    await goThrough('inactive', 'background');
+    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await act(async () => store.setScore(live.playerIds[0], 0, 4));
+    await goThrough('inactive', 'active');
+    await wait(10_000);
+
+    syncedByNow();
+    expect(ids(store.rounds)).toEqual([live.id]);
+    expect(roundsOnServer()).toEqual([live.id]);
+    await close('B');
+    await on('A');
+    expect((await both(roundOf(live.id))).map((r) => r?.scores[live.playerIds[0]][0])).toEqual([4, 4]);
+  });
+
+  it("puts both phones' scores in a round open on both, and keeps this phone's where they differ", async () => {
+    const live = await liveOnBoth();
+    const [ann, ben] = live.playerIds;
+    await openSinceBefore('B', () =>
+      on('A', () => {
+        store.setScore(ann, 0, 4);
+        store.setScore(ben, 0, 6);
+      }),
+    );
+
+    await goThrough('inactive', 'background');
+    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await goThrough('inactive', 'active');
+    await act(async () => {
+      store.setScore(ann, 1, 5);
+      store.setScore(ben, 0, 7);
+    });
+    await wait(10_000);
+
+    syncedByNow();
+    const shown = [[4, 5], 7];
+    const read = (s: AppStore) => [roundOf(live.id)(s)?.scores[ann].slice(0, 2), roundOf(live.id)(s)?.scores[ben][0]];
+    expect(read(store)).toEqual(shown);
+    expect(store.round?.id).toBe(live.id);
+    await close('B');
+    await on('A');
+    expect(await both(read)).toEqual([shown, shown]);
+  });
+
+  it('keeps a score entered while it runs', async () => {
+    const live = await liveOnBoth();
+    const [ann] = live.playerIds;
+    await openSinceBefore('B', () => on('A', () => store.setScore(ann, 0, 4)));
+
+    const release = mockServer.hold();
+    await comeBackAfter(15);
+    await wait(1000);
+    expect(store.sync.status).toBe('syncing');
+    await act(async () => store.setScore(ann, 1, 5));
+    release();
+    await wait(10_000);
+
+    syncedByNow();
+    expect(roundOf(live.id)(store)?.scores[ann].slice(0, 2)).toEqual([4, 5]);
+    await close('B');
+    await on('A');
+    expect((await both(roundOf(live.id))).map((r) => r?.scores[ann].slice(0, 2))).toEqual([[4, 5], [4, 5]]);
+  });
+
+  it('closes an open round the other phone posted', async () => {
+    const live = await liveOnBoth();
+    await openSinceBefore('B', () => on('A', () => store.completeRound(live.id)));
+    expect(store.round?.id).toBe(live.id);
+
+    await comeBackAfter(15);
+    await wait(10_000);
+
+    expect([store.round, store.openRoundIds, roundOf(live.id)(store)?.status]).toEqual([null, [], 'completed']);
+    await close('B');
+  });
+
+  it.each([
+    ['reading', (table: string, writing: boolean) => !writing && table === 'rounds'],
+    ['writing', (table: string, writing: boolean) => writing && table === 'scores'],
+  ])('loses nothing when it fails half-way, %s, and finishes the next time', async (_doing, refused) => {
+    const posted = await postedOnA();
+    const mine = newRound();
+
+    await goThrough('inactive', 'background');
+    jest.setSystemTime(Date.now() + 15 * 60_000);
+    mockServer.goOffline(refused);
+    await act(async () => store.startRound(mine));
+    await goThrough('inactive', 'active');
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    expect(ids(store.rounds)).toEqual(expect.arrayContaining(ids([first, mine])));
+    expect(roundsOnServer()).toEqual(expect.arrayContaining(ids([first, posted])));
+
+    mockServer.goOnline();
+    await comeBackAfter(1);
+    await wait(10_000);
+
+    syncedByNow();
+    const all = ids([first, posted, mine]);
+    expect(ids(store.rounds)).toEqual(all);
+    expect(roundsOnServer()).toEqual(all);
+    await close('B');
+  });
+
+  it("is still owed at the next edit when it failed, without leaving again", async () => {
+    const posted = await postedOnA();
+    mockServer.goOffline();
+    await comeBackAfter(15);
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+
+    await act(async () => store.addClub('Driver'));
+    await wait(10_000);
+
+    syncedByNow();
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    await close('B');
+  });
+
+  it('finishes an erase that failed to go up, rather than bringing the season back', async () => {
+    await start('B');
+    await wait(10_000);
+    mockServer.goOffline();
+    await act(async () => store.eraseLiveData());
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    mockServer.goOnline();
+
+    await comeBackAfter(15);
+    await wait(10_000);
+
+    syncedByNow();
+    expect(store.rounds).toEqual([]);
+    expect(roundsOnServer()).toEqual([]);
+    await close('B');
+  });
+
+  it('starts no second one while a sync is running', async () => {
+    const posted = await postedOnA();
+    const release = mockServer.hold();
+    await comeBackAfter(15);
+    await wait(1000);
+    expect(store.sync.status).toBe('syncing');
+
+    await comeBackAfter(1);
+    await wait(10_000);
+    const asked = whatIsAsked();
+    release();
+    await wait(10_000);
+
+    syncedByNow();
+    expect(ids(store.rounds)).toEqual(ids([first, posted]));
+    // One catch-up reads them twice.
+    expect(asked.filter((table) => table === 'rounds')).toHaveLength(2);
+    await close('B');
+  });
+
+  it('tries again when the sync it came back to was cut off by leaving', async () => {
+    const mine = newRound();
+    await start('B');
+    await wait(10_000);
+    const release = mockServer.hold();
+    await act(async () => store.startRound(mine));
+    await wait(5000);
+    expect(store.sync.status).toBe('syncing');
+
+    await comeBackAfter(1);
+    let dropped = false;
+    mockServer.goOffline(() => {
+      const drops = !dropped;
+      dropped = true;
+      return drops;
+    });
+    release();
+    await wait(10_000);
+
+    expect(dropped).toBe(true);
+    syncedByNow();
+    expect(roundsOnServer()).toEqual(ids([first, mine]));
+    await close('B');
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      'signed out',
+      async () => {
+        mockAuth = { ...mockAuth, status: 'signed-out' };
+        await act(async () => store.addClub('Putter'));
+      },
+    ],
+    ['on demo data', () => act(async () => store.setDemoMode(true))],
+    [
+      'the account was deleted on another phone',
+      async () => {
+        jest.mocked(accountGone).mockResolvedValue(true);
+        await act(async () => store.addClub('Putter'));
+        await wait(10_000);
+        expect(store.sync.status).toBe('account-deleted');
+      },
+    ],
+  ])('sends and reads nothing when %s, though the last sync failed', async (_when, stop) => {
+    await start('B');
+    await wait(10_000);
+    mockServer.goOffline();
+    await act(async () => store.addClub('Driver'));
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    await stop();
+    await wait(10_000);
+    const asked = whatIsAsked();
+
+    await comeBackAfter(60);
+    await wait(10_000);
+
+    expect(asked).toEqual([]);
+    await close('B');
   });
 });
 

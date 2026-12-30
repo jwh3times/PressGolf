@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
 import { buildDemoDataset } from '../../demo/seed';
 import { makeTestCourse } from '../../domain/__tests__/helpers';
 import { changesAnything, mergeShared } from '../merge-shared';
@@ -498,6 +499,64 @@ describe('the record it hands the store (#531)', () => {
     await renderHook(() => useDataSync(input));
     await waitFor(() => expect(mockReconcile).toHaveBeenCalled());
     expect(mockReconcile.mock.calls[0][2]).toBeNull();
+  });
+});
+
+describe('coming back to Press after 15 minutes (#562)', () => {
+  let tell: (state: AppStateStatus) => void;
+  const remove = jest.fn();
+
+  beforeEach(() => {
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+      tell = listener as (state: AppStateStatus) => void;
+      return { remove } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+  });
+
+  async function comeBack() {
+    await act(async () => tell('background'));
+    jest.setSystemTime(Date.now() + 15 * 60_000);
+    await act(async () => tell('active'));
+  }
+
+  it("brings a watching phone another account's scores, though it has nothing of its own to send", async () => {
+    const input = options();
+    const view = await renderHook(() => useSync(input));
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await advancePush();
+    expect(input.onSharedData).not.toHaveBeenCalled();
+
+    const theirs = { ...emptySnapshot(), scores: [{ round_id: 'r', player_id: 'p', hole: 0, strokes: 5, picked_up: false }] } as never as Snapshot;
+    const watched = { ...documents, rounds: [] };
+    mockPullShared.mockResolvedValue(theirs);
+    mockMergeShared.mockReturnValue(watched);
+    mockChangesAnything.mockReturnValue(true);
+    await comeBack();
+    await advancePush();
+
+    await waitFor(() => expect(input.onSharedData).toHaveBeenCalledWith(watched));
+    expect(input.onSeen).toHaveBeenLastCalledWith({ scores: { r: { p: { 0: 5 } } }, junk: {} });
+    expect(view.result.current.status).toBe('synced');
+  });
+
+  it('asks the server for nothing once signed out, though the last sync failed', async () => {
+    const input = options();
+    const view = await renderHook((props: SyncOptions) => useSync(props), { initialProps: input });
+    await waitFor(() => expect(view.result.current.status).toBe('synced'));
+    await advancePush();
+    await comeBack();
+    await advancePush();
+    mockPush.mockRejectedValueOnce(new Error('offline'));
+    const edited = { ...input, documents: { ...documents, clubs: rebagged } };
+    await view.rerender(edited);
+    await advancePush();
+    await waitFor(() => expect(view.result.current.status).toBe('error'));
+
+    await view.rerender({ ...edited, enabled: false });
+    expect(remove).toHaveBeenCalledTimes(1);
+    mockPullRemovals.mockClear();
+    await advancePush();
+    expect(mockPullRemovals).not.toHaveBeenCalled();
   });
 });
 

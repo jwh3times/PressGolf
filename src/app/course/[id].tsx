@@ -10,6 +10,7 @@ import { Body, Card, Eyebrow, GhostButton, StepperButton } from '../../component
 import { courseField, holeField, markOn, SOURCE_NAMES, teeField, type CourseSource, type SourceMarks } from '../../domain/course-draft';
 import { describeFeatures } from '../../domain/course-map';
 import type { Hole, Tee } from '../../domain/types';
+import { useNumberBox } from '../../hooks/useNumberBox';
 import { useStore } from '../../store/AppStore';
 import { alpha } from '../../theme/color';
 import { makeStyles, useTheme } from '../../theme/theme';
@@ -265,11 +266,19 @@ function parseRating(text: string): number | null {
     : null;
 }
 
-/** A tee's name, slope and rating. Typed text is held here so a half-typed "69." survives. */
+/** A tee's name, slope and rating. */
 function TeeDetails({ courseId, tee, marks }: { courseId: string; tee: Tee; marks: SourceMarks }) {
   const store = useStore();
-  const [slopeText, setSlopeText] = useState(tee.slope == null ? '' : String(tee.slope));
-  const [ratingText, setRatingText] = useState(tee.rating == null ? '' : String(tee.rating));
+  const slope = useNumberBox({
+    stored: tee.slope,
+    parse: parseSlope,
+    onChange: (value) => store.updateTee(courseId, tee.id, { slope: value }),
+  });
+  const rating = useNumberBox({
+    stored: tee.rating,
+    parse: parseRating,
+    onChange: (value) => store.updateTee(courseId, tee.id, { rating: value }),
+  });
 
   return (
     <View style={{ gap: 10 }}>
@@ -287,12 +296,8 @@ function TeeDetails({ courseId, tee, marks }: { courseId: string; tee: Tee; mark
             accessibilityLabel="Slope"
             placeholder="113"
             keyboardType="number-pad"
-            value={slopeText}
+            {...slope.input}
             hint={checkHint(markOn(marks, teeField(tee.id, 'slope')), '55–155, from the scorecard.')}
-            onChangeText={(text) => {
-              setSlopeText(text);
-              store.updateTee(courseId, tee.id, { slope: parseSlope(text) });
-            }}
           />
         </View>
         <View style={{ flex: 1 }}>
@@ -301,12 +306,8 @@ function TeeDetails({ courseId, tee, marks }: { courseId: string; tee: Tee; mark
             accessibilityLabel="Course rating"
             placeholder="72.0"
             keyboardType="decimal-pad"
-            value={ratingText}
+            {...rating.input}
             hint={checkHint(markOn(marks, teeField(tee.id, 'rating')), 'Strokes, e.g. 71.2.')}
-            onChangeText={(text) => {
-              setRatingText(text);
-              store.updateTee(courseId, tee.id, { rating: parseRating(text) });
-            }}
           />
         </View>
       </View>

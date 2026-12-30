@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { Course } from '../domain/types';
 import { followRemovals, type CourseRemoval } from './course-removals';
 import { pullCourseRemovals, pullLibraryCourses, pullMoveNotices, pullSharedOutings, pushChanges, reconcile } from './remote';
@@ -79,13 +80,20 @@ export async function syncFailure(error: unknown): Promise<SyncState> {
 const PUSH_DELAY_MS = 2500;
 
 /**
+ * How long after first contact last went through that coming back to Press makes it again (#562).
+ * It reads every table of the account's, dozens of requests, so not each time a golfer
+ * unlocks their phone on the course.
+ */
+const CATCH_UP_AFTER_MS = 15 * 60_000;
+
+/**
  * Keeps one account's data on the server.
  *
  * Nothing here is on the path of an edit. The store has already saved to the
  * phone by the time this runs, and every failure leaves the app exactly as it
  * was — the status goes to `error`, the intent stays in the local data, and
- * the next change tries again. That is the whole point: the back nine has no
- * signal, and scoring cannot wait for a server.
+ * the next change, or coming back to Press, tries again. That is the whole
+ * point: the back nine has no signal, and scoring cannot wait for a server.
  */
 export function useDataSync(options: {
   enabled: boolean;
@@ -110,6 +118,8 @@ export function useDataSync(options: {
 }): DataSync {
   const { enabled, documents, lastSynced, onSynced, onSharedData, onMoveNotices, onCourseRemovals, seen, onSeen } = options;
   const [state, setState] = useState<SyncState>(OFF);
+  // Goes up to ask for a push when no document may change to bring one.
+  const [another, setAnother] = useState(0);
 
   // What the account had after the last sync. Later pushes diff against this to work out
   // what was deleted, rather than pulling the whole lot again. It comes from the store, with
@@ -126,8 +136,14 @@ export function useDataSync(options: {
   const running = useRef<Promise<void>>(Promise.resolve());
   // Goes up each time sync goes off, so a push that outlives it knows to leave things alone.
   const session = useRef(0);
-  // This session's first contact failed, as with no signal, rather than being still to finish.
-  const missed = useRef(false);
+  // The last sync failed, as with no signal, rather than being still to finish.
+  const failed = useRef(false);
+  // When first contact last went through this session. A push doesn't count: it reads nothing of the account's.
+  const lastContact = useRef<number | null>(null);
+  // The golfer came back to Press long enough after that, so the next push is first contact again, until one goes through (#562).
+  const due = useRef(false);
+  // The push below, with the documents as last rendered.
+  const pushNow = useRef<() => void>(() => {});
   // The account was deleted on another phone: every write would be refused, so none is tried.
   const gone = useRef(false);
   const synced = useRef(onSynced);
@@ -159,11 +175,12 @@ export function useDataSync(options: {
   }, []);
 
   const fail = useCallback(async (error: unknown, stillOn: () => boolean) => {
-    const failed = await syncFailure(error);
+    const failure = await syncFailure(error);
     // Asking takes a round trip, long enough for sync to go off and start again.
     if (!stillOn()) return;
-    if (failed.status === 'account-deleted') gone.current = true;
-    setState(failed);
+    if (failure.status === 'account-deleted') gone.current = true;
+    else failed.current = true;
+    setState(failure);
   }, []);
 
   // Before every push, on both paths below. An organiser's day that's gone makes a
@@ -199,6 +216,8 @@ export function useDataSync(options: {
     const outcome = await reconcile(local, seenLast.current, began && !began.erased ? began : null);
     if (!stillOn()) return null;
     sharedHas.current = outcome.shared;
+    lastContact.current = Date.now();
+    due.current = false;
     const { account } = outcome;
     if (outcome.status === 'nothing-to-do') {
       keep(began, account, local);
@@ -225,7 +244,7 @@ export function useDataSync(options: {
     if (handedOver.current) return;
 
     let cancelled = false;
-    missed.current = false;
+    failed.current = false;
     running.current = (async () => {
       inFlight.current = true;
       setState({ status: 'syncing', at: null, message: null });
@@ -239,8 +258,6 @@ export function useDataSync(options: {
         if (cancelled) return;
         setState({ status: 'synced', at: Date.now(), message: null });
       } catch (error) {
-        if (cancelled) return;
-        missed.current = true;
         await fail(error, () => !cancelled);
       } finally {
         inFlight.current = false;
@@ -269,12 +286,13 @@ export function useDataSync(options: {
       const server = handedOver.current;
       // Nothing says yet what the account has. If that's because first contact failed, this
       // makes it again (#561), never a push against a record from before.
-      if (!server && !missed.current) return;
+      if (!server && !failed.current) return;
       if (server && began?.has !== server) {
         timer.current = setTimeout(push, PUSH_DELAY_MS);
         return;
       }
       const started = session.current;
+      failed.current = false;
       inFlight.current = true;
       running.current = (async () => {
         setState((prev) => ({ ...prev, status: 'syncing' }));
@@ -285,8 +303,9 @@ export function useDataSync(options: {
           const { held, notices, taken, removals, library } = read;
           let has: Snapshot | null;
           // The account's other phone may have scored in what this one just deleted, or played
-          // a round with it, and only first contact looks. Erasing means all of it, so it doesn't.
-          const looksFirst = !began || !server || held !== documents || (!began.erased && deletesAnItem(server, toRows(held)));
+          // a round with it, and only first contact looks. Erasing means all of it, so it doesn't,
+          // even with a catch-up due, which would bring it all back.
+          const looksFirst = !began || !server || held !== documents || (!began.erased && (due.current || deletesAnItem(server, toRows(held))));
           if (!looksFirst) {
             // A course neither pull has seen, as one just added from the library (#383): the
             // shared pull says whose it is, so it isn't pushed as this account's own.
@@ -311,8 +330,10 @@ export function useDataSync(options: {
           sharedHas.current = await pullSharedOutings(heldCourses(latest.current));
           if (session.current !== started) return;
           // What first contact brought isn't rendered yet, so a merge into `latest` would drop
-          // it, and the next push would read that as deleted here. That push merges instead.
+          // it, and the next push would read that as deleted here. Another push merges instead,
+          // asked for because a phone that only watches changes nothing to bring one (#562).
           if (looksFirst && record.current?.has !== has) {
+            setAnother((n) => n + 1);
             setState({ status: 'synced', at: Date.now(), message: null });
             return;
           }
@@ -331,12 +352,47 @@ export function useDataSync(options: {
       })();
     };
 
+    pushNow.current = push;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(push, PUSH_DELAY_MS);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [enabled, documents, fail, followServer, contact, keep]);
+
+  useEffect(() => {
+    if (!enabled || another === 0) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => pushNow.current(), PUSH_DELAY_MS);
+  }, [enabled, another]);
+
+  // Coming back to Press (#562): try again what failed, and catch up if it's been a while.
+  useEffect(() => {
+    if (!enabled) return;
+
+    let on = true;
+    const cameBack = () => {
+      if (!on) return;
+      if (lastContact.current !== null && Date.now() - lastContact.current >= CATCH_UP_AFTER_MS) due.current = true;
+      if (!due.current && !failed.current) return;
+      if (timer.current) clearTimeout(timer.current);
+      pushNow.current();
+    };
+
+    // Only from the background: pulling down the notifications on iOS is `inactive` and back.
+    let away = false;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') away = true;
+      if (next !== 'active' || !away) return;
+      away = false;
+      // A sync still running may be the catch-up that's due, or fail for having been left.
+      void running.current.then(cameBack);
+    });
+    return () => {
+      on = false;
+      subscription.remove();
+    };
+  }, [enabled]);
 
   const settle = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
