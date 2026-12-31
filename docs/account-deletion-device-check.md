@@ -107,7 +107,7 @@ the course and leave both players selected. Tap **Start · 2 out in 1 group**. W
 Open **Home → Outing on → Share this outing** and keep the code private.
 
 For each guest on phone 2, register the account, then use **Settings → Join an outing by
-code → Join** with A's code. Relaunch Press to pull the shared outing. Choose `Test group`
+code → Join** with A's code. The outing opens once it has arrived. Choose `Test group`
 under **Settings → Group** if several groups appear. To score, open **Home → Outing on
 → Group 1**, select **Whole card** on Score, tap the player's box for the hole, then
 tap the number. Wait for backup after every edit.

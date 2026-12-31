@@ -305,6 +305,13 @@ to check VoiceOver, TalkBack and maximum text size during the two-phone test.
   (`src/app/__tests__/course-library.test.tsx`). The web suite doesn't show it,
   since the demo types its courses in and the lookup is off, and none of it has
   been tried with VoiceOver or TalkBack or at the largest text size.
+- Joining an outing (#568) opens the Outing screen on "Getting the outing…", which becomes
+  "Couldn’t get the outing" with a **Try again** button, or the outing itself. Each change
+  is announced with `announceForAccessibility`, and the two messages are polite on
+  Android. Jest covers the announcements and the button
+  (`src/store/__tests__/two-phones.test.tsx`). The web suite doesn't show it, since the
+  demo doesn't sync, and it hasn't been tried with VoiceOver or TalkBack or at the largest
+  text size.
 
 Relevant tests and helpers:
 

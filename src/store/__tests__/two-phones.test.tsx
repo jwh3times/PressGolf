@@ -1,7 +1,9 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState, type AppStateStatus } from 'react-native';
-import { act, cleanup, render } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import JoinScreen from '../../app/join';
+import OutingScreen from '../../app/outing';
 import { makeCourse, makeOuting, makePlayer, makeRound } from '../../domain/factory';
 import type { Course, Group, Outing, Round } from '../../domain/types';
 import { pushSnapshot } from '../../sync/remote';
@@ -33,7 +35,29 @@ jest.mock('../../sync/supabase', () => ({
   isSupabaseConfigured: () => true,
   getSupabase: () => mockServer,
   requireUserId: () => Promise.resolve(mockServer.account),
+  // As the server leaves things: sharing and joining each add the account to the outing's members.
+  hostOuting: (outingId: string) => {
+    mockJoin(outingId);
+    return Promise.resolve({ outingId, joinCode: 'ABC123' });
+  },
+  joinOuting: () => {
+    const outingId = mockServer.rows('outings')[0].id as string;
+    mockJoin(outingId);
+    return Promise.resolve({ outingId });
+  },
 }));
+const mockJoin = (outingId: string) =>
+  mockServer.set('outing_members', [...mockServer.rows('outing_members'), { outing_id: outingId, user_id: mockServer.account, owner_id: mockServer.account }]);
+
+/** The screen that's open, for the tests that need one. */
+let mockPath: string | null = null;
+let mockGo: (path: string) => void = () => {};
+const mockRouter = { replace: (path: string) => mockGo(path), setParams: () => mockGo(mockPath!.split('?')[0]), push: jest.fn(), back: jest.fn() };
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(mockPath?.split('?')[1])),
+}));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 
 let store: AppStore;
 
@@ -43,6 +67,19 @@ function Probe() {
     store = value;
   }, [value]);
   return null;
+}
+
+/** The open screen, if a test has opened one. */
+function OpenScreen() {
+  const [path, setPath] = React.useState(mockPath);
+  React.useEffect(() => {
+    mockGo = (next) => {
+      mockPath = next;
+      setPath(next);
+    };
+  }, []);
+  if (path === null) return null;
+  return path.startsWith('/join') ? <JoinScreen /> : <OutingScreen />;
 }
 
 /** C is one nobody has signed in on yet. */
@@ -67,6 +104,7 @@ async function start(phone: Phone) {
   await render(
     <AppStoreProvider>
       <Probe />
+      <OpenScreen />
     </AppStoreProvider>,
   );
 }
@@ -225,6 +263,7 @@ beforeEach(async () => {
   mockAuth = { ...mockAuth, status: 'signed-in' };
   jest.mocked(accountGone).mockResolvedValue(false);
   saved.clear();
+  mockPath = null;
   course = makeCourse('Pine Hollow');
   await on('A', () => {
     store.createCourse(course);
@@ -2260,5 +2299,177 @@ describe("a score another golfer entered on a shared card (#567)", () => {
 
     expect([onServer(card, 0), theirs(card, 0)]).toEqual([6, 6]);
     await close('C');
+  });
+});
+
+describe('joining and sharing an outing (#568)', () => {
+  const press = (name: string) => act(async () => fireEvent.press(screen.getByRole('button', { name })));
+
+  /** The organiser's outing, up on the server, with nobody in it yet. */
+  async function outingToShare(): Promise<Round> {
+    let card!: Round;
+    await on('A', () => {
+      card = newRound();
+      const outing = makeOuting(group, course, { name: 'Society Saturday', field: card.playerIds, teeFormat: 'sequential' });
+      card = { ...card, outingId: outing.id };
+      store.startOuting({ ...outing, roundIds: [card.id] }, [card]);
+    });
+    return card;
+  }
+
+  /** A guest's phone, synced and left alone, that then joins with the code. */
+  async function join(phone: Phone = 'C') {
+    await start(phone);
+    await wait(10_000);
+    syncedByNow();
+    await joinHere();
+  }
+
+  async function joinHere() {
+    await act(async () => mockGo('/join'));
+    await act(async () => fireEvent.changeText(screen.getByLabelText('Join code'), 'ABC123'));
+    await press('Join');
+  }
+
+  it('brings the outing to the phone and opens it, with nothing else touched', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+
+    await join();
+    await wait(5000);
+
+    expect(screen.queryByText('No outing on')).toBeNull();
+    expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    await close('C');
+  });
+
+  it('says so when the outing could not be fetched, and gets it on another try', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    await start('C');
+    await wait(10_000);
+    mockServer.goOffline();
+    await joinHere();
+    await wait(5000);
+
+    expect(screen.getByText('Couldn’t get the outing')).toBeOnTheScreen();
+    expect(screen.queryByText('No outing on')).toBeNull();
+
+    mockServer.goOnline();
+    await press('Try again');
+    await wait(5000);
+
+    expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    await close('C');
+  });
+
+  it('opens it when joined while a sync is running, in place of an outing already open', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    await start('C');
+    await wait(10_000);
+    await act(async () => {
+      store.createCourse(makeCourse('Home Course'));
+      store.createGroup('Regulars');
+    });
+    await act(async () => store.startOuting(makeOuting(store.groups[0], store.courses[0], { name: 'My own day', field: [], teeFormat: 'sequential' }), []));
+    await act(async () => mockGo('/outing'));
+    expect(screen.getByText('My own day')).toBeOnTheScreen();
+    const release = mockServer.hold();
+    await wait(3000);
+    expect(store.sync.status).toBe('syncing');
+    await joinHere();
+    await wait(5000);
+    expect(screen.getByText('Getting the outing…')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+    release();
+    await wait(10_000);
+
+    expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    await close('C');
+  });
+
+  it('tells a screen reader how it went, each time it changes', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    await start('C');
+    await wait(10_000);
+    // Jest's setup already mocks it, so it holds what earlier tests said.
+    const announce = jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+    mockServer.goOffline();
+    await joinHere();
+    await wait(5000);
+    mockServer.goOnline();
+    await press('Try again');
+    await wait(5000);
+
+    const said = announce.mock.calls.map(([text]) => text);
+    expect(said).toEqual(['Getting the outing…', 'Couldn’t get the outing', 'Getting the outing…', 'Society Saturday is open']);
+    await close('C');
+  });
+
+  it('opens it once it has arrived, though the route is slow to drop the parameter', async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    let asked = 0;
+    // Dropped at once after ten, so opening it over and over fails here rather than never ending.
+    const setParams = jest.spyOn(mockRouter, 'setParams').mockImplementation(() => {
+      asked += 1;
+      if (asked > 10) mockGo('/outing');
+      else setTimeout(() => mockGo('/outing'), 60_000);
+    });
+    await join();
+    await wait(5000);
+    setParams.mockRestore();
+
+    expect(screen.getByText('Society Saturday')).toBeOnTheScreen();
+    expect(asked).toBeLessThan(10);
+    await close('C');
+  });
+
+  it("doesn't open it again once it's closed", async () => {
+    await outingToShare();
+    mockServer.account = 'ben';
+    await join();
+    await wait(5000);
+    expect(store.outing?.name).toBe('Society Saturday');
+
+    await act(async () => store.completeOuting(store.activeOutingId!));
+
+    expect(store.outing).toBeNull();
+    await cleanup();
+  });
+
+  it('waits for nothing, and asks for nothing, when sync is off, even after one that failed', async () => {
+    mockServer.goOffline();
+    await start('B');
+    await wait(10_000);
+    expect(store.sync.status).toBe('error');
+    await act(async () => store.setDemoMode(true));
+    await wait(1000);
+    const asked = whatIsAsked();
+
+    await act(async () => mockGo('/outing?joined=an-outing'));
+    await wait(10_000);
+
+    expect(screen.queryByText('Getting the outing…')).toBeNull();
+    expect(asked).toEqual([]);
+    await cleanup();
+  });
+
+  it("starts the organiser's phone checking for the others' scores, with nothing changed on it", async () => {
+    const card = await outingToShare();
+    await start('A');
+    await wait(10_000);
+    await act(async () => mockGo('/outing'));
+
+    await press('Share this outing');
+    await wait(5000);
+    theyScore(card, 0, 6);
+    await wait(70_000);
+
+    expect(theirs(card, 0)).toBe(6);
+    await close('A');
   });
 });

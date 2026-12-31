@@ -97,7 +97,7 @@ async function open(screenToShow: React.ReactNode) {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useAuth).mockReturnValue({ status: 'signed-in', email: 'golfer@example.com', userId: 'user-1', signOut: jest.fn(), stopDemo: jest.fn() } as never);
-  jest.mocked(useDataSync).mockReturnValue({ status: 'synced', at: null, message: null, settle: jest.fn() });
+  jest.mocked(useDataSync).mockReturnValue({ status: 'synced', at: null, message: null, settle: jest.fn(), syncNow: jest.fn() });
 });
 
 describe("hole notes are their author's (#380)", () => {

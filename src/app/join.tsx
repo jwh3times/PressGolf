@@ -39,8 +39,7 @@ export default function JoinScreen() {
     try {
       const me = store.group?.players.find((p) => p.id === store.group?.youId) ?? null;
       const result = await joinOuting(code, me?.id ?? null, me?.name ?? null);
-      // The organiser's device owns the outing document; this pulls the copy
-      // that was published and hands it to the store.
+      // The outing isn't on this phone yet: the Outing screen fetches it and opens it (#568).
       router.replace(`/outing?joined=${encodeURIComponent(result.outingId)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not join that outing.');
