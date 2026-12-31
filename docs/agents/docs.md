@@ -38,7 +38,7 @@
   (`supabase/functions/`: § Edge Functions).
 - `docs/architecture.md` — domain engine, formats and game rules, local data and demo isolation,
   sync, themes, repository layout, app artwork. **When:** `src/domain/`, `src/store/`,
-  `src/sync/`, `src/theme/` or the data model (`supabase/migrations/`) changes; what the
+  `src/sync/`, `src/theme/`, `src/hooks/` or the data model (`supabase/migrations/`) changes; what the
   `delete-account` Edge Function does changes (`supabase/functions/`: § Deleting an account), or
   what `read-scorecard` takes, answers or checks (§ Reading a scorecard), or what
   `course-lookup` takes, answers or checks (§ Looking a course up online); a

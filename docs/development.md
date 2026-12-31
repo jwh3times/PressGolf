@@ -336,6 +336,11 @@ can stay off. Every run signs up fresh accounts and prefixes every id, so it can
 repeated against a stack that stays up. It refuses any host but `localhost` or
 `127.0.0.1`.
 
+The suites run in plain Node (`jest.integration.config.js`), so no `src/sync/` file they
+import may import `react-native`, directly or through another file, or they fail to start.
+Keep that code in the hook (`useDataSync.ts`), and what the suites need in a file without
+it, as `sync-outcome.ts` is (#562).
+
 `supabase stop` keeps the database, so a later `start` restores it as it was and
 doesn't apply migrations added since. A missing table in the tests usually means
 this: run `npx supabase migration up --local --include-all`. The edge runtime
